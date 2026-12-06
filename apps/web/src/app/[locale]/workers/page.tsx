@@ -245,7 +245,6 @@ export default function WorkersSearch() {
       .then((res) => setTrades(res.data.currentlyAvailable || res.data || []))
       .catch(() => setTrades([
         { value: "Electrician", label: "Electrician", available: true },
-        { value: "Nurse", label: "Nurse", available: true },
       ]));
 
     workersApi.getSpecializations()

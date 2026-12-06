@@ -309,7 +309,6 @@ export default function EditWorkerProfile() {
       .then((res) => setTrades(res.data.trades || []))
       .catch(() => setTrades([
         { value: "Electrician", label: "Electrician", available: true },
-        { value: "Nurse", label: "Nurse", available: true },
       ]));
 
     enumsApi.getWorkSchedule()

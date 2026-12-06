@@ -15,6 +15,19 @@ import { CreateWorkerDto, UpdateWorkerDto, CreateProfileSkillDto, UpdateProfileS
  * 3. Identity is only revealed when worker accepts an offer
  */
 
+// ============================================================================
+// VERTICAL FEATURE FLAGS
+// ============================================================================
+
+// The nurse (healthcare) vertical is parked behind a feature flag. Per the
+// Dec 2026 baseline review: deprioritise the second vertical until the
+// primary electrical-trade vertical is validated with real customers.
+// Defaults to OFF; re-enable with ENABLE_NURSE_VERTICAL=true (env change +
+// restart). While OFF, Nurse is hidden from trades/signup/browse entirely
+// and excluded from public search results.
+const NURSE_VERTICAL_ENABLED = process.env.ENABLE_NURSE_VERTICAL === 'true';
+const NURSE_TRADE = 'Nurse';
+
 @Injectable()
 export class WorkersService {
   constructor(private prisma: PrismaService) {}
@@ -37,7 +50,7 @@ export class WorkersService {
       { value: 'Residential Electrician', label: 'Residential Electrician', available: true },
       { value: 'Commercial Electrician', label: 'Commercial Electrician', available: true },
       { value: 'Electrical Technician', label: 'Electrical Technician', available: true },
-      { value: 'Nurse', label: 'Nurse', available: true },
+      { value: NURSE_TRADE, label: NURSE_TRADE, available: true },
       { value: 'HVAC Technician', label: 'HVAC Technician', available: false, comingSoon: true },
       { value: 'Solar Installer', label: 'Solar Installer', available: false, comingSoon: true },
       { value: 'Plumber', label: 'Plumber', available: false, comingSoon: true },
@@ -45,10 +58,18 @@ export class WorkersService {
       { value: 'Logistics Worker', label: 'Logistics Worker', available: false, comingSoon: true },
     ];
 
+    // Nurse vertical is disabled by default: remove it from the trades
+    // surface entirely (not shown as "coming soon") so signup, profile edit
+    // and the browse filter never expose it. Re-enabling only requires the
+    // ENABLE_NURSE_VERTICAL env var — no code change.
+    const visibleTrades = NURSE_VERTICAL_ENABLED
+      ? trades
+      : trades.filter((t) => t.value !== NURSE_TRADE);
+
     return {
-      trades,
-      currentlyAvailable: trades.filter(t => t.available),
-      comingSoon: trades.filter(t => t.comingSoon)
+      trades: visibleTrades,
+      currentlyAvailable: visibleTrades.filter(t => t.available),
+      comingSoon: visibleTrades.filter(t => t.comingSoon)
     };
   }
 
@@ -132,6 +153,19 @@ export class WorkersService {
     } else {
       // No employer context — only show ALL_VERIFIED workers
       where.profileVisibility = 'ALL_VERIFIED';
+    }
+
+    // Nurse vertical guard: while the vertical is disabled, nurse profiles
+    // never appear in public search, and an explicit ?trade=Nurse query is
+    // refused outright (defence against hand-built URLs).
+    if (!NURSE_VERTICAL_ENABLED) {
+      if (trade === NURSE_TRADE) {
+        return {
+          workers: [],
+          pagination: { page, limit, total: 0, totalPages: 0 },
+        };
+      }
+      where.primaryTrade = { not: NURSE_TRADE };
     }
 
     if (trade) {
