@@ -418,4 +418,75 @@ describe('WorkersService', () => {
       expect(profile).not.toHaveProperty('deletedAt');
     });
   });
+
+  // ============================================================================
+  // NURSE VERTICAL FEATURE FLAG (ENABLE_NURSE_VERTICAL)
+  // ============================================================================
+
+  // The flag is a module-level constant evaluated at import time, so each
+  // case re-imports a fresh module copy under the desired env value.
+  describe('nurse vertical feature flag', () => {
+    const ORIG_ENV = process.env.ENABLE_NURSE_VERTICAL;
+
+    afterEach(() => {
+      if (ORIG_ENV === undefined) {
+        delete process.env.ENABLE_NURSE_VERTICAL;
+      } else {
+        process.env.ENABLE_NURSE_VERTICAL = ORIG_ENV;
+      }
+      jest.resetModules();
+    });
+
+    async function freshService(): Promise<WorkersService> {
+      const { WorkersService: Fresh } = await import('../workers.service');
+      const Ctor = Fresh as unknown as new (prisma: unknown) => WorkersService;
+      return new Ctor(new MockPrismaService());
+    }
+
+    it('hides Nurse from the trades list by default (vertical disabled)', async () => {
+      const svc = await freshService();
+      const trades = await svc.getAvailableTrades();
+
+      expect(trades.trades.find((t) => t.value === 'Nurse')).toBeUndefined();
+      expect(trades.currentlyAvailable.find((t) => t.value === 'Nurse')).toBeUndefined();
+      expect(trades.comingSoon.find((t) => t.value === 'Nurse')).toBeUndefined();
+      // The electrical trades remain untouched
+      expect(trades.currentlyAvailable.some((t) => t.value === 'Electrician')).toBe(true);
+    });
+
+    it('lists Nurse with ENABLE_NURSE_VERTICAL=true', async () => {
+      process.env.ENABLE_NURSE_VERTICAL = 'true';
+      jest.resetModules();
+      const svc = await freshService();
+      const trades = await svc.getAvailableTrades();
+
+      const nurse = trades.currentlyAvailable.find((t) => t.value === 'Nurse');
+      expect(nurse).toEqual({ value: 'Nurse', label: 'Nurse', available: true });
+    });
+
+    it('refuses trade=Nurse outright while disabled, without touching the DB', async () => {
+      const svc = await freshService();
+      const prismaMock = (svc as unknown as { prisma: MockPrismaService }).prisma;
+      prismaMock.worker.findMany.mockResolvedValueOnce([]);
+      prismaMock.worker.count.mockResolvedValueOnce(0);
+
+      const result = await svc.searchWorkers({ trade: 'Nurse' });
+
+      expect(result.workers).toEqual([]);
+      expect(result.pagination.total).toBe(0);
+      expect(prismaMock.worker.findMany).not.toHaveBeenCalled();
+    });
+
+    it('excludes nurse profiles from the default public listing while disabled', async () => {
+      const svc = await freshService();
+      const prismaMock = (svc as unknown as { prisma: MockPrismaService }).prisma;
+      prismaMock.worker.findMany.mockResolvedValueOnce([]);
+      prismaMock.worker.count.mockResolvedValueOnce(0);
+
+      await svc.searchWorkers({});
+
+      const whereCall = prismaMock.worker.findMany.mock.calls[0][0];
+      expect(whereCall.where.primaryTrade).toEqual({ not: 'Nurse' });
+    });
+  });
 });

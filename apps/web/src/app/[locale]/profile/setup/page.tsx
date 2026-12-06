@@ -104,7 +104,6 @@ export default function SetupWorkerProfile() {
       .catch(() => {
         setTrades([
           { value: "Electrician", label: "Electrician", available: true },
-          { value: "Nurse", label: "Nurse", available: true },
         ]);
       });
 
