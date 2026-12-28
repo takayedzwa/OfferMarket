@@ -2,6 +2,8 @@ import { Injectable, NotFoundException, ForbiddenException, BadRequestException 
 import { Availability, ProfileVisibility, SkillLevel, EmploymentType, WorkScheduleType, IndustryType, CareerPriority, Specialization, WorkAuthorization, OfferStatus } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { RegionsService } from '../common/regions.service';
+import { ProfileViewService } from './profile-view.service';
+import { calculateCompleteness as computeCompleteness } from './profile-completeness';
 import { CreateWorkerDto, UpdateWorkerDto, CreateProfileSkillDto, UpdateProfileSkillDto, CreateCertificationDto, UpdateCertificationDto, CreateWorkerLanguageDto, UpdateWorkerLanguageDto, CreateEducationDto, UpdateEducationDto, CreateProjectExperienceDto, UpdateProjectExperienceDto } from './dto/worker.dto';
 
 /**
@@ -30,7 +32,10 @@ const NURSE_TRADE = 'Nurse';
 
 @Injectable()
 export class WorkersService {
-  constructor(private prisma: PrismaService) {}
+  constructor(
+    private prisma: PrismaService,
+    private readonly profileViews: ProfileViewService,
+  ) {}
 
   // ============================================================================
   // GET AVAILABLE TRADES
@@ -501,7 +506,17 @@ export class WorkersService {
       }
     }
 
-    return this.buildAnonymousProfile(worker);
+    const profile = this.buildAnonymousProfile(worker);
+
+    // Record the view only after every visibility/block check has passed.
+    // Fire-and-forget: a stats write must never break the profile response.
+    if (viewerEmployerId) {
+      void this.profileViews.record(worker.id, viewerEmployerId, {
+        requireVerified: worker.profileVisibility === 'ALL_VERIFIED',
+      });
+    }
+
+    return profile;
   }
 
   // ============================================================================
@@ -1008,7 +1023,7 @@ export class WorkersService {
       throw new NotFoundException('Employer not found');
     }
 
-    return this.prisma.blockedCompany.upsert({
+    const block = await this.prisma.blockedCompany.upsert({
       where: {
         workerId_employerId: {
           workerId,
@@ -1024,6 +1039,11 @@ export class WorkersService {
         reason
       }
     });
+
+    // Privacy: a blocked employer's historical views must not remain visible.
+    await this.profileViews.deleteForEmployer(workerId, employerId);
+
+    return block;
   }
 
   async unblockCompany(workerId: string, employerId: string) {
@@ -1195,7 +1215,12 @@ export class WorkersService {
         where: { workerId: worker.id },
       });
 
-      // 4. Mark user account as DELETED to prevent further authentication
+      // 4. Delete profile-view stats — no historical interest data survives
+      await tx.profileViewDaily.deleteMany({
+        where: { workerId: worker.id },
+      });
+
+      // 5. Mark user account as DELETED to prevent further authentication
       await tx.user.update({
         where: { id: worker.userId },
         data: { status: 'DELETED' },
@@ -1535,55 +1560,10 @@ export class WorkersService {
   // ============================================================================
 
   private calculateCompleteness(data: any): number {
-    let score = 0;
-
-    // Basic info (15 points)
-    if (data.yearsOfExperience) score += 3;
-    if (data.primaryTrade) score += 3;
-    if (data.availability) score += 3;
-    if (data.headline) score += 3;
-    if (data.desiredSalaryMin && data.desiredSalaryMax) score += 3;
-
-    // Specializations (5 points)
-    if (data.specializations?.length) score += 5;
-
-    // Skills (15 points)
-    const skillCount = data.skills?.length || 0;
-    if (skillCount >= 5) score += 15;
-    else if (skillCount >= 3) score += 10;
-    else if (skillCount >= 1) score += 5;
-
-    // Certifications (15 points)
-    const certCount = data.certifications?.length || 0;
-    if (certCount >= 2) score += 15;
-    else if (certCount >= 1) score += 8;
-
-    // Languages (5 points)
-    if (data.languages?.length) score += 5;
-
-    // Education (5 points)
-    if (data.education?.length) score += 5;
-
-    // Project experience (10 points)
-    if (data.projectExperiences?.length) score += 10;
-
-    // Preferences (15 points)
-    if (data.employmentTypes?.length) score += 4;
-    if (data.workSchedulePrefs?.length) score += 4;
-    if (data.industryPrefs?.length) score += 4;
-    if (data.careerPriorities?.length) score += 3;
-
-    // Mobility & authorization (10 points)
-    if (data.hasDrivingLicense) score += 3;
-    if (data.travelDistanceKm) score += 2;
-    if (data.workAuthorization) score += 3;
-    if (data.summary) score += 2;
-
-    // Settings (5 points)
-    if (data.noticePeriodDays !== undefined) score += 2;
-    if (data.profileVisibility) score += 3;
-
-    return Math.min(score, 100);
+    // Kept as a thin wrapper so the platform score is defined in one place
+    // (profile-completeness.ts) and can be golden-tested independently of
+    // the nudge/email measure.
+    return computeCompleteness(data);
   }
 
   // ============================================================================

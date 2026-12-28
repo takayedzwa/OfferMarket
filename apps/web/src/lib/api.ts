@@ -461,6 +461,10 @@ export const workersApi = {
   // it from the JWT token, preventing IDOR attacks.
   getMyProfile: () => api.get('/workers/me'),
 
+  // Get my aggregate profile performance (k-anonymity gated server-side)
+  getMyStats: (days: 7 | 30 = 7) =>
+    api.get('/workers/me/stats', { params: { days } }),
+
   // Create worker profile
   createProfile: (data: any) => api.post('/workers', data),
 

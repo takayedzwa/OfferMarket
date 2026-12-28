@@ -1,5 +1,6 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { WorkersService } from '../workers.service';
+import { ProfileViewService } from '../profile-view.service';
 import { PrismaService } from '../../../prisma/prisma.service';
 
 /**
@@ -9,16 +10,28 @@ class MockPrismaService {
   worker = {
     findMany: jest.fn(),
     count: jest.fn(),
+    findUnique: jest.fn(),
   };
   region = {
     findUnique: jest.fn(),
     findMany: jest.fn(),
+  };
+  blockedCompany = {
+    findFirst: jest.fn(),
+  };
+  visibleCompany = {
+    findUnique: jest.fn(),
   };
 }
 
 describe('WorkersService', () => {
   let service: WorkersService;
   let prisma: MockPrismaService;
+  let profileViews: {
+    record: jest.Mock;
+    deleteForEmployer: jest.Mock;
+    deleteForWorker: jest.Mock;
+  };
 
   const mockWorkerData = {
     id: 'worker-1',
@@ -51,11 +64,17 @@ describe('WorkersService', () => {
 
   beforeEach(async () => {
     prisma = new MockPrismaService();
+    profileViews = {
+      record: jest.fn().mockResolvedValue(undefined),
+      deleteForEmployer: jest.fn().mockResolvedValue(undefined),
+      deleteForWorker: jest.fn().mockResolvedValue(undefined),
+    };
 
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         WorkersService,
         { provide: PrismaService, useValue: prisma },
+        { provide: ProfileViewService, useValue: profileViews },
       ],
     }).compile();
 
@@ -487,6 +506,75 @@ describe('WorkersService', () => {
 
       const whereCall = prismaMock.worker.findMany.mock.calls[0][0];
       expect(whereCall.where.primaryTrade).toEqual({ not: 'Nurse' });
+    });
+  });
+
+  // ============================================================================
+  // PUBLIC PROFILE — VIEW CAPTURE
+  // ============================================================================
+
+  describe('getPublicProfile — profile view capture', () => {
+    const employerId = 'employer-1';
+
+    beforeEach(() => {
+      prisma.worker.findUnique.mockResolvedValue(mockWorkerData);
+      prisma.blockedCompany.findFirst.mockResolvedValue(null);
+      prisma.visibleCompany.findUnique.mockResolvedValue(null);
+    });
+
+    it('records a view after the ALL_VERIFIED checks pass', async () => {
+      await service.getPublicProfile('W-123', employerId);
+
+      expect(profileViews.record).toHaveBeenCalledWith('worker-1', employerId, {
+        requireVerified: true,
+      });
+    });
+
+    it('records a view for an allowed SELECTED_COMPANIES employer', async () => {
+      prisma.worker.findUnique.mockResolvedValue({
+        ...mockWorkerData,
+        profileVisibility: 'SELECTED_COMPANIES',
+      });
+      prisma.visibleCompany.findUnique.mockResolvedValue({ id: 'grant-1' });
+
+      await service.getPublicProfile('W-123', employerId);
+
+      expect(profileViews.record).toHaveBeenCalledWith('worker-1', employerId, {
+        requireVerified: false,
+      });
+    });
+
+    it('does not record for a HIDDEN profile', async () => {
+      prisma.worker.findUnique.mockResolvedValue({
+        ...mockWorkerData,
+        profileVisibility: 'HIDDEN',
+      });
+
+      await expect(service.getPublicProfile('W-123', employerId)).rejects.toThrow(
+        'Profile not found',
+      );
+      expect(profileViews.record).not.toHaveBeenCalled();
+    });
+
+    it('does not record for a blocked employer', async () => {
+      prisma.blockedCompany.findFirst.mockResolvedValue({ id: 'block-1' });
+
+      await expect(service.getPublicProfile('W-123', employerId)).rejects.toThrow(
+        'Profile not found',
+      );
+      expect(profileViews.record).not.toHaveBeenCalled();
+    });
+
+    it('does not record for SELECTED_COMPANIES without a grant', async () => {
+      prisma.worker.findUnique.mockResolvedValue({
+        ...mockWorkerData,
+        profileVisibility: 'SELECTED_COMPANIES',
+      });
+
+      await expect(service.getPublicProfile('W-123', employerId)).rejects.toThrow(
+        'Profile not found',
+      );
+      expect(profileViews.record).not.toHaveBeenCalled();
     });
   });
 });

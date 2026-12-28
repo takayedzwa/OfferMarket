@@ -1,11 +1,13 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { WorkersController } from '../workers.controller';
 import { WorkersService } from '../workers.service';
+import { WorkerStatsService } from '../worker-stats.service';
 import { PrismaService } from '../../../prisma/prisma.service';
 
 describe('WorkersController', () => {
   let controller: WorkersController;
   let workersService: Partial<WorkersService>;
+  let workerStatsService: { getStats: jest.Mock };
   let prismaService: Partial<PrismaService>;
 
   beforeEach(async () => {
@@ -16,6 +18,10 @@ describe('WorkersController', () => {
       }),
     };
 
+    workerStatsService = {
+      getStats: jest.fn().mockResolvedValue({ range: '7d' }),
+    };
+
     prismaService = {
       employer: { findUnique: jest.fn().mockResolvedValue({ id: 'employer-1' }) } as any,
     };
@@ -24,6 +30,7 @@ describe('WorkersController', () => {
       controllers: [WorkersController],
       providers: [
         { provide: WorkersService, useValue: workersService },
+        { provide: WorkerStatsService, useValue: workerStatsService },
         { provide: PrismaService, useValue: prismaService },
       ],
     }).compile();

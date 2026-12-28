@@ -215,6 +215,7 @@ model Worker {
   languages               WorkerLanguage[]
   education               Education[]
   projectExperiences      ProjectExperience[]
+  profileViews            ProfileViewDaily[]
   region                  Region?             @relation(fields: [regionId], references: [id])
   user                    User                @relation(fields: [userId], references: [id], onDelete: Cascade)
   fraudIndicators         FraudIndicator[]    @relation("WorkerFraudIndicators")
@@ -229,6 +230,31 @@ model Worker {
   // NULL everywhere, so these indexes stay tiny).
   @@index([acquisitionCampaignId])
   @@index([acquisitionPlatform])
+}
+
+// ============================================================================
+// PROFILE VIEW DAILY — privacy-minimised employer interest signal
+// ----------------------------------------------------------------------------
+// One row per (worker, viewer, day). The viewer is a global HMAC of the
+// employer id (PROFILE_VIEW_PEPPER), never a raw employer id, IP, user-agent,
+// referrer or search filter. Rows power the worker's aggregate stats only —
+// workers never see who viewed them. The daily grain de-duplicates refreshes
+// and bot inflation; unique employers are counted with COUNT(DISTINCT
+// viewerKey). Purged by RetentionService after 90 days.
+// ============================================================================
+model ProfileViewDaily {
+  id            String   @id @default(uuid())
+  workerId      String
+  viewerKey     String
+  viewDate      DateTime @db.Date
+  firstViewedAt DateTime @default(now())
+  lastViewedAt  DateTime @default(now())
+
+  worker Worker @relation(fields: [workerId], references: [id], onDelete: Cascade)
+
+  @@unique([workerId, viewerKey, viewDate])
+  @@index([workerId, viewDate])
+  @@index([viewDate])
 }
 
 model Skill {

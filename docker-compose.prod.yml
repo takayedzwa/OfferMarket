@@ -67,6 +67,7 @@ services:
       JWT_SECRET: ${JWT_SECRET:?JWT_SECRET is required}
       JWT_REFRESH_SECRET: ${JWT_REFRESH_SECRET:?JWT_REFRESH_SECRET is required}
       ENCRYPTION_KEY: ${ENCRYPTION_KEY:?ENCRYPTION_KEY is required}
+      PROFILE_VIEW_PEPPER: ${PROFILE_VIEW_PEPPER:?PROFILE_VIEW_PEPPER is required}
       # Run migrations on boot in this single-instance compose setup.
       RUN_MIGRATIONS: "1"
     depends_on:

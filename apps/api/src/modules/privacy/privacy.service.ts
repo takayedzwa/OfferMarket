@@ -15,6 +15,8 @@ import {
   BreachStatus,
 } from '@prisma/client';
 import { NotificationEventType } from '../notifications/notification.types';
+import { profileViewerKey } from '../workers/profile-view-key';
+import { amsterdamDateOnlyDaysAgo } from '../workers/zoned-date';
 
 /**
  * PRIVACY SERVICE
@@ -316,6 +318,7 @@ export class PrivacyService {
       'consents',
       'audit_logs',
       'verification_documents',
+      'profile_view_stats',
     ];
 
     return this.prisma.dataExportRequest.create({
@@ -422,11 +425,41 @@ export class PrivacyService {
       where: { userId },
     });
 
+    // Profile-view data is exported as aggregate counts only — never viewer
+    // keys or identities. The employer sees how many profiles they viewed,
+    // not which workers (beyond the public ids already in their offers).
+    const viewStatsSince = amsterdamDateOnlyDaysAgo(90);
+
+    const profileViewStats = worker
+      ? {
+          uniqueEmployersLast90Days: (
+            await this.prisma.profileViewDaily.findMany({
+              where: { workerId: worker.id, viewDate: { gte: viewStatsSince } },
+              distinct: ['viewerKey'],
+              select: { viewerKey: true },
+            })
+          ).length,
+        }
+      : null;
+
+    const employerViewActivity = employer
+      ? {
+          profilesViewedLast90Days: await this.prisma.profileViewDaily.count({
+            where: {
+              viewerKey: profileViewerKey(employer.id),
+              viewDate: { gte: viewStatsSince },
+            },
+          }),
+        }
+      : null;
+
     return {
       exportedAt: new Date().toISOString(),
       user,
       workerProfile: worker,
+      profileViewStats,
       employerProfile: employer,
+      employerViewActivity,
       offers,
       conversations,
       ratings,
@@ -644,6 +677,7 @@ export class PrivacyService {
       'messages',
       'notifications',
       'consents',
+      'profile_view_stats',
     ];
 
     // Data that must be retained due to legal obligations
@@ -1314,6 +1348,7 @@ export class PrivacyService {
       { dataType: 'audit_logs', description: 'Audit logs retained for 7 years', retentionPeriodDays: 2555, legalBasis: 'Legal obligation (Article 6(1)(c))', autoDelete: false },
       { dataType: 'verification_documents', description: 'Verification documents deleted 30 days after verification', retentionPeriodDays: 30, legalBasis: 'Data minimization', autoDelete: true },
       { dataType: 'notifications', description: 'Notifications deleted after 1 year', retentionPeriodDays: 365, legalBasis: 'Legitimate interest (Article 6(1)(f))', autoDelete: true },
+      { dataType: 'profile_view_stats', description: 'Pseudonymous profile-view rows deleted after 90 days', retentionPeriodDays: 90, legalBasis: 'Legitimate interest (Article 6(1)(f))', autoDelete: true },
       { dataType: 'suspicious_activity', description: 'Suspicious activity records retained for 2 years', retentionPeriodDays: 730, legalBasis: 'Legitimate interest (Article 6(1)(f))', autoDelete: true },
       { dataType: 'consent_records', description: 'Consent records retained for 7 years after withdrawal', retentionPeriodDays: 2555, legalBasis: 'Legal obligation (proof of consent)', autoDelete: false },
       { dataType: 'ip_addresses', description: 'IP addresses anonymized after 6 months', retentionPeriodDays: 180, legalBasis: 'Security (legitimate interest)', autoDelete: true },

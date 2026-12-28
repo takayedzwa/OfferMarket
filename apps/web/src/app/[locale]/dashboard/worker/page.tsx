@@ -6,9 +6,20 @@ import { Link, useRouter } from "@/i18n/navigation";
 import { useAuth } from "@/contexts/AuthContext";
 import Navbar from "@/components/Navbar";
 import { workersApi, offersApi } from "@/lib/api";
-import { PrivateWorkerProfile, Offer } from "@/lib/types";
+import { PrivateWorkerProfile, Offer, WorkerStats, WorkerNudgeGap } from "@/lib/types";
 import { useFormat } from "@/hooks/useFormat";
-import { User, MapPin, Briefcase, Euro, Calendar, Eye, MessageSquare } from "lucide-react";
+import {
+  User,
+  MapPin,
+  Briefcase,
+  Euro,
+  Calendar,
+  Eye,
+  MessageSquare,
+  TrendingUp,
+  AlertCircle,
+  CheckCircle2,
+} from "lucide-react";
 
 export default function WorkerDashboard() {
   const router = useRouter();
@@ -18,6 +29,8 @@ export default function WorkerDashboard() {
   const { currency } = useFormat();
   const [profile, setProfile] = useState<PrivateWorkerProfile | null>(null);
   const [offers, setOffers] = useState<Offer[]>([]);
+  const [stats, setStats] = useState<WorkerStats | null>(null);
+  const [statsRange, setStatsRange] = useState<7 | 30>(7);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
@@ -47,6 +60,72 @@ export default function WorkerDashboard() {
 
     loadData();
   }, [user, router]);
+
+  // Profile performance is fetched separately so the 7/30-day toggle is cheap
+  // and a stats failure never blocks the dashboard's profile/offers data.
+  useEffect(() => {
+    if (!user) return;
+    let cancelled = false;
+
+    workersApi
+      .getMyStats(statsRange)
+      .then((res) => {
+        if (!cancelled) setStats(res.data);
+      })
+      .catch(() => {
+        if (!cancelled) setStats(null);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [user, statsRange]);
+
+  const sectionForGap = (code?: string): string => {
+    switch (code) {
+      case "skills":
+        return "skills";
+      case "certifications":
+        return "certifications";
+      case "languages":
+        return "languages";
+      case "education":
+        return "education";
+      case "projects":
+        return "projects";
+      case "salary":
+      case "employment_types":
+      case "work_schedule":
+      case "industry_prefs":
+      case "career_priorities":
+        return "salary";
+      case "driving_license":
+      case "travel_distance":
+        return "location";
+      default:
+        return "basic-info";
+    }
+  };
+
+  const gapLabel = (gap: WorkerNudgeGap): string => {
+    try {
+      return t(`profileStats.gaps.${gap.code}`, {
+        current: gap.current ?? 0,
+        target: gap.target ?? 0,
+      });
+    } catch {
+      return gap.code;
+    }
+  };
+
+  const viewersHint = (s: WorkerStats): string => {
+    if (s.gatedReason === "HIDDEN") return t("profileStats.viewsHintHidden");
+    if (s.gatedReason === "SELECTED_COMPANIES") {
+      return t("profileStats.viewsHintSelected", { count: s.selectedCompanyCount });
+    }
+    if (s.viewersGated) return t("profileStats.viewsHintFew");
+    return t("profileStats.viewsHint");
+  };
 
   const pendingOffers = offers.filter((o) => o.status === "SUBMITTED" || o.status === "VIEWED");
   const shortlistedOffers = offers.filter((o) => o.status === "SHORTLISTED");
@@ -135,6 +214,105 @@ export default function WorkerDashboard() {
             </div>
           </div>
         </div>
+
+        {/* Profile performance */}
+        {stats?.hasProfile && (
+          <div className="bg-white rounded-xl border shadow-sm p-6 mb-8">
+            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 mb-6">
+              <div>
+                <h2 className="text-lg font-semibold text-gray-900">{t("profileStats.title")}</h2>
+                <p className="text-sm text-gray-500 mt-1">{t("profileStats.subtitle")}</p>
+              </div>
+              <div className="inline-flex rounded-lg border border-gray-200 p-1 bg-gray-50">
+                {([7, 30] as const).map((range) => (
+                  <button
+                    key={range}
+                    type="button"
+                    onClick={() => setStatsRange(range)}
+                    className={`px-3 py-1.5 text-sm rounded-md transition-colors ${
+                      statsRange === range
+                        ? "bg-white text-gray-900 shadow-sm font-medium"
+                        : "text-gray-500 hover:text-gray-700"
+                    }`}
+                  >
+                    {range === 7 ? t("profileStats.last7Days") : t("profileStats.last30Days")}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+              <div className="rounded-lg bg-blue-50 p-4">
+                <div className="flex items-center gap-2 text-blue-700 text-sm font-medium mb-1">
+                  <Eye className="w-4 h-4" />
+                  {t("profileStats.views")}
+                </div>
+                <div className="text-2xl font-bold text-gray-900">
+                  {stats.uniqueViewers ?? "—"}
+                </div>
+                <div className="text-xs text-gray-500 mt-1">{viewersHint(stats)}</div>
+              </div>
+
+              <div className="rounded-lg bg-green-50 p-4">
+                <div className="flex items-center gap-2 text-green-700 text-sm font-medium mb-1">
+                  <Briefcase className="w-4 h-4" />
+                  {t("profileStats.offersReceived")}
+                </div>
+                <div className="text-2xl font-bold text-gray-900">{stats.offersReceived}</div>
+                <div className="text-xs text-gray-500 mt-1">
+                  {t("profileStats.offersAwaiting", { count: stats.offersAwaitingResponse })}
+                </div>
+              </div>
+
+              <div className="rounded-lg bg-indigo-50 p-4">
+                <div className="flex items-center gap-2 text-indigo-700 text-sm font-medium mb-1">
+                  <TrendingUp className="w-4 h-4" />
+                  {t("profileStats.profileStrength")}
+                </div>
+                <div className="text-2xl font-bold text-gray-900">{stats.nudgeScore}%</div>
+                <div className="mt-2 h-2 bg-white rounded-full overflow-hidden">
+                  <div
+                    className={`h-full rounded-full ${
+                      stats.nudgeComplete ? "bg-green-600" : "bg-indigo-600"
+                    }`}
+                    style={{ width: `${Math.min(100, Math.max(0, stats.nudgeScore))}%` }}
+                  />
+                </div>
+              </div>
+            </div>
+
+            {!stats.nudgeComplete && stats.nudgeGaps.length > 0 && (
+              <div className="mt-4 rounded-lg border border-amber-200 bg-amber-50 p-4">
+                <div className="flex items-start gap-3">
+                  <AlertCircle className="w-5 h-5 text-amber-600 mt-0.5" />
+                  <div className="flex-1">
+                    <p className="text-sm font-medium text-amber-900">
+                      {t("profileStats.gapTitle")}
+                    </p>
+                    <ul className="mt-2 space-y-1 text-sm text-amber-800">
+                      {stats.nudgeGaps.slice(0, 3).map((gap) => (
+                        <li key={gap.code}>• {gapLabel(gap)}</li>
+                      ))}
+                    </ul>
+                    <Link
+                      href={`/profile/edit#${sectionForGap(stats.nudgeGaps[0]?.code)}`}
+                      className="inline-block mt-3 bg-blue-600 text-white px-4 py-2 rounded-lg text-sm font-medium hover:bg-blue-700"
+                    >
+                      {t("profileStats.completeProfile")}
+                    </Link>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {stats.nudgeComplete && (
+              <div className="mt-4 flex items-center gap-2 text-sm text-green-700">
+                <CheckCircle2 className="w-4 h-4" />
+                {t("profileStats.complete")}
+              </div>
+            )}
+          </div>
+        )}
 
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
           {/* Profile Status */}

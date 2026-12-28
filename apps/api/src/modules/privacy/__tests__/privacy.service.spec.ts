@@ -84,6 +84,10 @@ class MockPrismaService {
     findMany: jest.fn(),
     deleteMany: jest.fn(),
   };
+  profileViewDaily = {
+    findMany: jest.fn(),
+    count: jest.fn(),
+  };
   offer = {
     findMany: jest.fn(),
   };
@@ -728,7 +732,7 @@ describe('PrivacyService', () => {
       await service.requestDataExport('user-1');
 
       const createCall = prisma.dataExportRequest.create.mock.calls[0][0];
-      expect(createCall.data.dataCategories).toHaveLength(10); // all default categories
+      expect(createCall.data.dataCategories).toHaveLength(11); // all default categories
     });
   });
 
@@ -746,6 +750,7 @@ describe('PrivacyService', () => {
       prisma.notification.findMany.mockResolvedValue([]);
       prisma.auditLog.findMany.mockResolvedValue([]);
       prisma.userGdprFlags.findUnique.mockResolvedValue(null);
+      prisma.profileViewDaily.findMany.mockResolvedValue([]);
 
       const result = await service.gatherAllUserData('user-1');
 
@@ -1251,8 +1256,8 @@ describe('PrivacyService', () => {
 
       await service.seedRetentionPolicies();
 
-      // Should call upsert for each policy (13 policies)
-      expect(prisma.dataRetentionPolicy.upsert).toHaveBeenCalledTimes(13);
+      // Should call upsert for each policy (14 policies)
+      expect(prisma.dataRetentionPolicy.upsert).toHaveBeenCalledTimes(14);
     });
   });
 
