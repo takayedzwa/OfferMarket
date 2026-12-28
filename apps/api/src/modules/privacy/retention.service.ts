@@ -38,6 +38,7 @@ export class RetentionService {
       notificationsDeleted: 0,
       profileViewsPurged: 0,
       outboxPurged: 0,
+      digestLogsPurged: 0,
       exportsPurged: 0,
       deletionsExecuted: 0,
       documentsPurged: 0,
@@ -49,6 +50,7 @@ export class RetentionService {
       results.notificationsDeleted = await this.purgeOldNotifications();
       results.profileViewsPurged = await this.purgeOldProfileViews();
       results.outboxPurged = await this.purgeOldEmailOutbox();
+      results.digestLogsPurged = await this.purgeOldDigestLogs();
       results.exportsPurged = await this.purgeExpiredExportRequests();
       results.deletionsExecuted = await this.executeScheduledDeletions();
       results.documentsPurged = await this.purgeOldVerificationDocuments();
@@ -124,6 +126,27 @@ export class RetentionService {
 
     this.logger.log(`Purged ${result.count} terminal email outbox rows`);
     return result.count;
+  }
+
+  // ============================================================================
+  // DIGEST LOG PURGE
+  // ============================================================================
+
+  /** Delete digest send/run audit rows after 1 year. */
+  async purgeOldDigestLogs(): Promise<number> {
+    const cutoff = new Date();
+    cutoff.setFullYear(cutoff.getFullYear() - 1);
+
+    const sends = await this.prisma.digestSend.deleteMany({
+      where: { createdAt: { lt: cutoff } },
+    });
+    const runs = await this.prisma.digestRun.deleteMany({
+      where: { startedAt: { lt: cutoff } },
+    });
+
+    const total = sends.count + runs.count;
+    this.logger.log(`Purged ${total} digest log rows`);
+    return total;
   }
 
   // ============================================================================
@@ -317,6 +340,11 @@ export class RetentionService {
 
       // 6. Delete all notifications for the user
       await tx.notification.deleteMany({
+        where: { userId },
+      });
+
+      // 6a. Delete the user's digest history (idempotency/audit rows)
+      await tx.digestSend.deleteMany({
         where: { userId },
       });
 

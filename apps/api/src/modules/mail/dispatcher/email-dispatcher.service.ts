@@ -226,7 +226,10 @@ export class EmailDispatcher {
         : snapshot;
 
       rendered = renderRetentionDigestEmail(
-        effectiveSnapshot as RetentionDigestData,
+        {
+          ...effectiveSnapshot,
+          firstName: eligibility.firstName,
+        } as RetentionDigestData,
         row.locale,
         {
           dashboardUrl: `${base}/dashboard/worker`,
@@ -291,10 +294,11 @@ export class EmailDispatcher {
    */
   private async checkDigestEligibility(
     userId: string,
-  ): Promise<{ ok: true } | { ok: false; reason: string }> {
+  ): Promise<{ ok: true; firstName: string | null } | { ok: false; reason: string }> {
     const user = await this.prisma.user.findUnique({
       where: { id: userId },
       select: {
+        firstName: true,
         status: true,
         digestFrequency: true,
         worker: { select: { profileVisibility: true, deletedAt: true } },
@@ -307,7 +311,7 @@ export class EmailDispatcher {
     if (!user.worker || user.worker.deletedAt || user.worker.profileVisibility === 'HIDDEN') {
       return { ok: false, reason: 'digest profile not visible' };
     }
-    return { ok: true };
+    return { ok: true, firstName: user.firstName };
   }
 
   /** Test/ops helper: how many rows are currently in a given status. */

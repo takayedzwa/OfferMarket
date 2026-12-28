@@ -125,6 +125,7 @@
       "views": "Profile views",
       "viewsHint": "Employers who viewed your profile",
       "viewsHintFew": "A few employers viewed your profile",
+      "viewsHintZero": "No employers have viewed your profile yet",
       "viewsHintHidden": "Your profile is hidden from employers",
       "viewsHintSelected": "Shared with {count} selected companies",
       "offersReceived": "Offers received",

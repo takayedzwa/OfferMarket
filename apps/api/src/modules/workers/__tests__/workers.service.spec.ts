@@ -524,6 +524,10 @@ describe('WorkersService', () => {
       prisma.worker.findUnique.mockResolvedValue(mockWorkerData);
       prisma.blockedCompany.findFirst.mockResolvedValue(null);
       prisma.visibleCompany.findUnique.mockResolvedValue(null);
+      prisma.employer.findUnique.mockResolvedValue({
+        id: 'employer-1',
+        verificationStatus: 'BASIC_VERIFIED',
+      });
     });
 
     it('records a view after the ALL_VERIFIED checks pass', async () => {
@@ -573,6 +577,18 @@ describe('WorkersService', () => {
       prisma.worker.findUnique.mockResolvedValue({
         ...mockWorkerData,
         profileVisibility: 'SELECTED_COMPANIES',
+      });
+
+      await expect(service.getPublicProfile('W-123', employerId)).rejects.toThrow(
+        'Profile not found',
+      );
+      expect(profileViews.record).not.toHaveBeenCalled();
+    });
+
+    it('does not expose an ALL_VERIFIED profile to an unverified employer', async () => {
+      prisma.employer.findUnique.mockResolvedValue({
+        id: 'employer-1',
+        verificationStatus: 'PENDING',
       });
 
       await expect(service.getPublicProfile('W-123', employerId)).rejects.toThrow(

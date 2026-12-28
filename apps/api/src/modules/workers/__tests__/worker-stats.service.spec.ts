@@ -109,4 +109,79 @@ describe('WorkerStatsService', () => {
     expect(stats.offersReceived).toBe(0);
     expect(prisma.$queryRaw).not.toHaveBeenCalled();
   });
+
+  describe('getDigestStats', () => {
+    const periodStart = new Date('2026-12-20T23:00:00.000Z');
+    const periodEnd = new Date('2026-12-27T22:59:59.999Z');
+    const startDate = new Date('2026-12-21T00:00:00.000Z');
+    const endDate = new Date('2026-12-27T00:00:00.000Z');
+
+    const call = () =>
+      service.getDigestStats('user-1', periodStart, periodEnd, startDate, endDate);
+
+    it('returns period counts, offers and activity', async () => {
+      prisma.$queryRaw.mockResolvedValue([{ count: 7n }]);
+      prisma.offer.count.mockResolvedValueOnce(2).mockResolvedValueOnce(1);
+
+      const stats = await call();
+
+      expect(stats).toMatchObject({
+        workerId: 'worker-1',
+        uniqueViewers: 7,
+        viewersGated: false,
+        gatedReason: null,
+        offersReceived: 2,
+        offersAwaitingResponse: 1,
+        hasActivity: true,
+        nudgeScore: 100,
+      });
+    });
+
+    it('gates SELECTED_COMPANIES counts but still detects activity', async () => {
+      prisma.worker.findUnique.mockResolvedValue({
+        ...completeWorker,
+        profileVisibility: 'SELECTED_COMPANIES',
+      });
+      prisma.$queryRaw.mockResolvedValue([{ count: 3n }]);
+      prisma.offer.count.mockResolvedValue(0);
+
+      const stats = await call();
+
+      expect(stats).toMatchObject({
+        uniqueViewers: null,
+        viewersGated: true,
+        gatedReason: 'SELECTED_COMPANIES',
+        hasActivity: true,
+      });
+    });
+
+    it('uses offers alone as activity when there are no views', async () => {
+      prisma.$queryRaw.mockResolvedValue([{ count: 0n }]);
+      prisma.offer.count.mockResolvedValueOnce(1).mockResolvedValueOnce(0);
+
+      const stats = await call();
+
+      expect(stats).toMatchObject({
+        uniqueViewers: 0,
+        viewersGated: false,
+        gatedReason: null,
+        offersReceived: 1,
+        hasActivity: true,
+      });
+    });
+
+    it('reports no activity for a complete quiet period', async () => {
+      prisma.$queryRaw.mockResolvedValue([{ count: 0n }]);
+      prisma.offer.count.mockResolvedValue(0);
+
+      const stats = await call();
+
+      expect(stats).toMatchObject({ hasActivity: false });
+    });
+
+    it('returns null for a missing worker', async () => {
+      prisma.worker.findUnique.mockResolvedValue(null);
+      await expect(call()).resolves.toBeNull();
+    });
+  });
 });

@@ -125,6 +125,7 @@
       "views": "Profielweergaven",
       "viewsHint": "Werkgevers die je profiel bekeken",
       "viewsHintFew": "Een paar werkgevers bekeken je profiel",
+      "viewsHintZero": "Nog geen werkgevers hebben je profiel bekeken",
       "viewsHintHidden": "Je profiel is verborgen voor werkgevers",
       "viewsHintSelected": "Gedeeld met {count} geselecteerde bedrijven",
       "offersReceived": "Ontvangen aanbiedingen",

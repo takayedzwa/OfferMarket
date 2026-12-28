@@ -85,25 +85,13 @@ export class ProfileViewService {
 
   /** Delete a worker's view rows for one employer (used when the worker blocks them). */
   async deleteForEmployer(workerId: string, employerId: string): Promise<void> {
-    try {
-      await this.prisma.profileViewDaily.deleteMany({
-        where: { workerId, viewerKey: profileViewerKey(employerId, this.pepper) },
-      });
-    } catch (error) {
-      this.logger.warn(
-        `Failed to delete profile views for worker ${workerId}: ${(error as Error).message}`,
-      );
-    }
+    await this.prisma.profileViewDaily.deleteMany({
+      where: { workerId, viewerKey: profileViewerKey(employerId, this.pepper) },
+    });
   }
 
   /** Delete all view rows for a worker (used on profile/account erasure). */
   async deleteForWorker(workerId: string): Promise<void> {
-    try {
-      await this.prisma.profileViewDaily.deleteMany({ where: { workerId } });
-    } catch (error) {
-      this.logger.warn(
-        `Failed to delete profile views for worker ${workerId}: ${(error as Error).message}`,
-      );
-    }
+    await this.prisma.profileViewDaily.deleteMany({ where: { workerId } });
   }
 }

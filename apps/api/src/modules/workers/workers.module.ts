@@ -10,6 +10,6 @@ import { PrismaModule } from '../../prisma/prisma.module';
   imports: [PrismaModule],
   controllers: [WorkersController],
   providers: [WorkersService, WorkerStatsService, ProfileViewService, AnonymousProfilePipe],
-  exports: [WorkersService, ProfileViewService],
+  exports: [WorkersService, WorkerStatsService, ProfileViewService],
 })
 export class WorkersModule {}

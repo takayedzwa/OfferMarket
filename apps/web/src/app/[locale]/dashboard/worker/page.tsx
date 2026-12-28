@@ -124,6 +124,7 @@ export default function WorkerDashboard() {
     if (s.gatedReason === "SELECTED_COMPANIES") {
       return t("profileStats.viewsHintSelected", { count: s.selectedCompanyCount });
     }
+    if (s.uniqueViewers === 0) return t("profileStats.viewsHintZero");
     if (s.viewersGated) return t("profileStats.viewsHintFew");
     return t("profileStats.viewsHint");
   };

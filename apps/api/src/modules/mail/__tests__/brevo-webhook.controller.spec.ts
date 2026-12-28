@@ -130,7 +130,7 @@ describe('BrevoWebhookController', () => {
       await controller.handle(SECRET, req({ event: 'unsubscribed', email: 'A@B.test' }));
 
       expect(prisma.user.updateMany).toHaveBeenCalledWith({
-        where: { email: 'a@b.test' },
+        where: { email: { equals: 'a@b.test', mode: 'insensitive' } },
         data: { digestFrequency: 'OFF' },
       });
       expect(prisma.emailOutbox.deleteMany).toHaveBeenCalledWith({

@@ -97,6 +97,7 @@ model User {
   ticketMessages         TicketMessage[]      @relation("TicketMessageSender")
   insightArticles        InsightArticle[]     @relation("InsightArticleAuthor")
   insightFollows         InsightFollow[]
+  digestSends            DigestSend[]
 
   @@index([email])
   @@index([role])
@@ -261,6 +262,48 @@ model ProfileViewDaily {
   @@index([workerId, viewDate])
   @@index([viewerKey, viewDate])
   @@index([viewDate])
+}
+
+// ============================================================================
+// RETENTION DIGEST RUN / SEND
+// ----------------------------------------------------------------------------
+// DigestRun is the per-period cross-instance run lock + audit summary.
+// DigestSend is the per-user idempotency claim: the unique key means a retry
+// or a second instance can never enqueue the same period twice. `sent` means
+// "enqueued into Notification/EmailOutbox"; the outbox owns delivery.
+// ============================================================================
+model DigestRun {
+  id         String    @id @default(uuid())
+  digestType String // 'weekly' | 'monthly'
+  periodKey  String // e.g. '2026-W52' | '2026-11'
+  status     String    @default("running") // running | completed | failed
+  summary    Json?
+  startedAt  DateTime  @default(now())
+  finishedAt DateTime?
+
+  @@unique([digestType, periodKey])
+  @@index([digestType, startedAt])
+}
+
+model DigestSend {
+  id             String    @id @default(uuid())
+  userId         String
+  digestType     String // 'weekly' | 'monthly'
+  periodKey      String
+  status         String    @default("claimed") // claimed | sent | failed | skipped
+  reason         String?
+  nudgeSent      Boolean   @default(false)
+  stats          Json?
+  notificationId String?
+  createdAt      DateTime  @default(now())
+  sentAt         DateTime?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, digestType, periodKey])
+  @@index([userId])
+  @@index([digestType, createdAt])
+  @@index([digestType, sentAt])
 }
 
 model Skill {

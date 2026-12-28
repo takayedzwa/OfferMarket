@@ -506,6 +506,23 @@ export class WorkersService {
       }
     }
 
+    // ALL_VERIFIED means "all VERIFIED employers". A pending/rejected employer
+    // must not be able to fetch the full anonymous profile.
+    if (worker.profileVisibility === 'ALL_VERIFIED') {
+      const viewer = viewerEmployerId
+        ? await this.prisma.employer.findUnique({
+            where: { id: viewerEmployerId },
+            select: { verificationStatus: true },
+          })
+        : null;
+      const verified =
+        viewer?.verificationStatus === 'BASIC_VERIFIED' ||
+        viewer?.verificationStatus === 'PREMIUM_VERIFIED';
+      if (!verified) {
+        throw new NotFoundException('Profile not found');
+      }
+    }
+
     const profile = this.buildAnonymousProfile(worker);
 
     // Record the view only after every visibility/block check has passed.

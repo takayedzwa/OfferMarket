@@ -394,6 +394,15 @@ export class NotificationsService {
    * stores the frozen snapshot on the Notification row for render-at-send.
    */
   async createRetentionDigest(input: RetentionDigestNotificationInput) {
+    // Return undefined when the email channel is not permitted, so the digest
+    // job can mark its claim skipped instead of treating a silent in-app
+    // notification as a sent email.
+    const emailAllowed = await this.emailDeliveryGate.hasEmailConsent(
+      input.userId,
+      input.includeNudge ? 'lifecycle' : 'notification',
+    );
+    if (!emailAllowed) return undefined;
+
     return this.createAndDeliver({
       userId: input.userId,
       notificationType:

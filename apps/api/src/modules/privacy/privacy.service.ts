@@ -320,6 +320,7 @@ export class PrivacyService {
       'audit_logs',
       'verification_documents',
       'profile_view_stats',
+      'digest_logs',
     ];
 
     return this.prisma.dataExportRequest.create({
@@ -426,6 +427,22 @@ export class PrivacyService {
       where: { userId },
     });
 
+    // Digest history is part of the user's record: period, status and whether
+    // the nudge was included. The stored snapshot (counts) stays in the
+    // dashboard/email; this export lists the send metadata only.
+    const digestSends = await this.prisma.digestSend.findMany({
+      where: { userId },
+      orderBy: { createdAt: 'desc' },
+      select: {
+        digestType: true,
+        periodKey: true,
+        status: true,
+        nudgeSent: true,
+        sentAt: true,
+        createdAt: true,
+      },
+    });
+
     // Profile-view data is exported as aggregate counts only — never viewer
     // keys or identities. The employer sees how many profiles they viewed,
     // not which workers (beyond the public ids already in their offers).
@@ -438,12 +455,16 @@ export class PrivacyService {
 
     const employerViewActivity = employer
       ? {
-          profilesViewedLast90Days: await this.prisma.profileViewDaily.count({
-            where: {
-              viewerKey: profileViewerKey(employer.id),
-              viewDate: { gte: viewStatsSince },
-            },
-          }),
+          profilesViewedLast90Days: (
+            await this.prisma.profileViewDaily.findMany({
+              where: {
+                viewerKey: profileViewerKey(employer.id),
+                viewDate: { gte: viewStatsSince },
+              },
+              distinct: ['workerId'],
+              select: { workerId: true },
+            })
+          ).length,
         }
       : null;
 
@@ -458,6 +479,7 @@ export class PrivacyService {
       conversations,
       ratings,
       notifications,
+      digestSends,
       consents,
       dataSubjectRequests,
       auditLogs,
@@ -700,6 +722,7 @@ export class PrivacyService {
       'notifications',
       'consents',
       'profile_view_stats',
+      'digest_logs',
     ];
 
     // Data that must be retained due to legal obligations
@@ -1371,6 +1394,7 @@ export class PrivacyService {
       { dataType: 'verification_documents', description: 'Verification documents deleted 30 days after verification', retentionPeriodDays: 30, legalBasis: 'Data minimization', autoDelete: true },
       { dataType: 'notifications', description: 'Notifications deleted after 1 year', retentionPeriodDays: 365, legalBasis: 'Legitimate interest (Article 6(1)(f))', autoDelete: true },
       { dataType: 'profile_view_stats', description: 'Pseudonymous profile-view rows deleted after 90 days', retentionPeriodDays: 90, legalBasis: 'Legitimate interest (Article 6(1)(f))', autoDelete: true },
+      { dataType: 'digest_logs', description: 'Retention digest send/run audit rows deleted after 1 year', retentionPeriodDays: 365, legalBasis: 'Legitimate interest (Article 6(1)(f))', autoDelete: true },
       { dataType: 'suspicious_activity', description: 'Suspicious activity records retained for 2 years', retentionPeriodDays: 730, legalBasis: 'Legitimate interest (Article 6(1)(f))', autoDelete: true },
       { dataType: 'consent_records', description: 'Consent records retained for 7 years after withdrawal', retentionPeriodDays: 2555, legalBasis: 'Legal obligation (proof of consent)', autoDelete: false },
       { dataType: 'ip_addresses', description: 'IP addresses anonymized after 6 months', retentionPeriodDays: 180, legalBasis: 'Security (legitimate interest)', autoDelete: true },

@@ -126,7 +126,7 @@ export class BrevoWebhookController {
         if (email) {
           try {
             await this.prisma.user.updateMany({
-              where: { email },
+              where: { email: { equals: email, mode: 'insensitive' } },
               data: { digestFrequency: 'OFF' },
             });
             await this.prisma.emailOutbox.deleteMany({
