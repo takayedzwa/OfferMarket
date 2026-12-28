@@ -213,6 +213,8 @@ Point Stripe's webhook endpoint at `https://api.offermarket.nl/api/v1/payments/w
 - [ ] Neon automated backups + PITR enabled
 - [ ] Stripe webhook signing secret set and verified
 - [ ] `JWT_SECRET` / `JWT_REFRESH_SECRET` / `ENCRYPTION_KEY` / `PROFILE_VIEW_PEPPER` / `EMAIL_PREFERENCES_SECRET` generated (not `change-this-in-production`)
+- [ ] `EMAIL_PROVIDER` / `BREVO_API_KEY` / `BREVO_WEBHOOK_SECRET` set (empty webhook secret rejects all Brevo events)
+- [ ] `RETENTION_DIGEST_ENABLED=false` / `RETENTION_DIGEST_DRY_RUN=true` until legal sign-off
 - [ ] `prisma migrate deploy` runs in release step (Fly) / on boot (compose)
 - [ ] DNS + TLS: `offermarket.nl` (Vercel), `api.offermarket.nl` (Fly certs)
 - [ ] Sentry DSN + PostHog keys set for prod

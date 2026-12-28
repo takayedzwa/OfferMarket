@@ -3,6 +3,7 @@ import { ERROR_CODES } from '../i18n/error-codes';
 import { PassportStrategy } from '@nestjs/passport';
 import { ExtractJwt, Strategy } from 'passport-jwt';
 import { PrismaService } from '../prisma/prisma.service';
+import { resolveJwtSecret } from './jwt-secret';
 
 @Injectable()
 export class JwtStrategy extends PassportStrategy(Strategy) {
@@ -10,7 +11,7 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
     super({
       jwtFromRequest: ExtractJwt.fromAuthHeaderAsBearerToken(),
       ignoreExpiration: false,
-      secretOrKey: process.env.JWT_SECRET || (process.env.NODE_ENV === 'production' ? (() => { throw new Error('JWT_SECRET environment variable is required in production'); })() : 'dev-secret-key-not-for-production'),
+      secretOrKey: resolveJwtSecret(),
       algorithms: ['HS256'],
     });
   }
@@ -48,6 +49,10 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
 
     if (user.status === 'BANNED') {
       throw new UnauthorizedException({ code: ERROR_CODES.AUTH_ACCOUNT_BANNED, message: 'Account has been banned' });
+    }
+
+    if (user.status === 'SUSPENDED') {
+      throw new UnauthorizedException({ code: ERROR_CODES.AUTH_ACCOUNT_SUSPENDED, message: 'Account has been suspended' });
     }
 
     // Also reject if user status is DELETED (e.g. worker profile was deleted)

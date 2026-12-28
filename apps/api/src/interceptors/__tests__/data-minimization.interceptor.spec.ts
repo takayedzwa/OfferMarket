@@ -5,9 +5,13 @@ import { of } from 'rxjs';
 describe('DataMinimizationInterceptor', () => {
   let interceptor: DataMinimizationInterceptor;
 
-  const createMockContext = (headers: Record<string, string> = {}) => {
+  const createMockContext = (
+    user: { id?: string; role?: string } = {},
+    headers: Record<string, string> = {},
+  ) => {
     const mockRequest = {
       headers,
+      user,
       path: '/api/v1/users',
     };
     return {
@@ -206,7 +210,7 @@ describe('DataMinimizationInterceptor', () => {
   // ===========================================================================
   describe('role-based minimization', () => {
     it('should strip USER_SENSITIVE_FIELDS for non-admin users', (done) => {
-      const ctx = createMockContext({ 'x-user-role': 'WORKER' });
+      const ctx = createMockContext({ role: 'WORKER' });
       const next = createMockCallHandler({
         id: '1',
         email: 'test@example.com',
@@ -225,7 +229,7 @@ describe('DataMinimizationInterceptor', () => {
     });
 
     it('should NOT strip USER_SENSITIVE_FIELDS for admin users', (done) => {
-      const ctx = createMockContext({ 'x-user-role': 'ADMIN' });
+      const ctx = createMockContext({ role: 'ADMIN' });
       const next = createMockCallHandler({
         id: '1',
         email: 'test@example.com',
@@ -242,8 +246,25 @@ describe('DataMinimizationInterceptor', () => {
       });
     });
 
+    it('should ignore client-supplied role headers', (done) => {
+      const ctx = createMockContext({}, { 'x-user-role': 'ADMIN', 'x-user-id': 'admin-1' });
+      const next = createMockCallHandler({
+        id: '1',
+        userId: 'user-1',
+        emailVerified: true,
+        immigrationConsentGiven: true,
+      });
+
+      interceptor.intercept(ctx, next).subscribe((result) => {
+        expect(result.emailVerified).toBeUndefined();
+        expect(result.userId).toBeUndefined();
+        expect(result.immigrationConsentGiven).toBeUndefined();
+        done();
+      });
+    });
+
     it('should strip WORKER_SENSITIVE_FIELDS for non-admin users', (done) => {
-      const ctx = createMockContext({ 'x-user-role': 'WORKER' });
+      const ctx = createMockContext({ role: 'WORKER' });
       const next = createMockCallHandler({
         id: '1',
         userId: 'user-1',
@@ -261,7 +282,7 @@ describe('DataMinimizationInterceptor', () => {
     });
 
     it('should strip EMPLOYER_SENSITIVE_FIELDS for non-employer users', (done) => {
-      const ctx = createMockContext({ 'x-user-role': 'WORKER' });
+      const ctx = createMockContext({ role: 'WORKER' });
       const next = createMockCallHandler({
         id: '1',
         userId: 'user-1',

@@ -3,6 +3,7 @@ import { PrismaService } from '../../prisma/prisma.service';
 import { buildNudgeReport, CompletenessGap } from './profile-completeness';
 import { PROFILE_VIEW_K_ANONYMITY_THRESHOLD } from './profile-view.constants';
 import { amsterdamDateOnlyDaysAgo, toDateOnlyString } from './zoned-date';
+import { NUDGE_WORKER_SELECT } from './nudge-worker-select';
 
 // ============================================================================
 // WORKER STATS SERVICE
@@ -197,12 +198,8 @@ export class WorkerStatsService {
   private async loadWorker(userId: string) {
     return this.prisma.worker.findUnique({
       where: { userId },
-      include: {
-        skills: true,
-        certifications: true,
-        languages: true,
-        education: true,
-        projectExperiences: true,
+      select: {
+        ...NUDGE_WORKER_SELECT,
         _count: { select: { visibleCompanies: true } },
       },
     });

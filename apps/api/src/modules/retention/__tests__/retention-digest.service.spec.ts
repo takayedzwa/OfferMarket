@@ -103,6 +103,26 @@ describe('RetentionDigestService', () => {
     expect(prisma.digestRun.create).not.toHaveBeenCalled();
   });
 
+  it('cannot force a live run while the configured dry-run is on', async () => {
+    setConfig({ dryRun: true });
+
+    const result = await service.runWeekly(NOW, { dryRun: false });
+
+    expect(result.dryRun).toBe(true);
+    expect(prisma.digestSend.create).not.toHaveBeenCalled();
+    expect(notifications.createRetentionDigest).not.toHaveBeenCalled();
+  });
+
+  it('records the admin actor on a manual run', async () => {
+    await service.runWeekly(NOW, { triggeredBy: 'admin-1' });
+
+    expect(prisma.digestRun.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({ triggeredBy: 'admin-1' }),
+      }),
+    );
+  });
+
   it('dry-run computes eligibility and writes nothing', async () => {
     setConfig({ dryRun: true });
     const result = await service.runWeekly(NOW);

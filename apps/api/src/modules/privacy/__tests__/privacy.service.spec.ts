@@ -1284,8 +1284,8 @@ describe('PrivacyService', () => {
 
       await service.seedRetentionPolicies();
 
-      // Should call upsert for each policy (15 policies)
-      expect(prisma.dataRetentionPolicy.upsert).toHaveBeenCalledTimes(15);
+      // Should call upsert for each policy (17 policies)
+      expect(prisma.dataRetentionPolicy.upsert).toHaveBeenCalledTimes(17);
     });
   });
 

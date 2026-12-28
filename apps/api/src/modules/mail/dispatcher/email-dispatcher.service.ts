@@ -6,6 +6,7 @@ import { EmailError } from '../email.errors';
 import { buildEmailMessage, renderNotificationEmail } from '../email-renderer';
 import { renderRetentionDigestEmail, RetentionDigestData } from '../templates/retention-digest';
 import { EmailPreferencesTokenService } from '../email-preferences-token.service';
+import { maskEmailAddress } from '../mask-email';
 import { apiPublicBaseUrl, frontendBaseUrlForLocale } from '../../../common/frontend-url';
 import { EMAIL_CONFIG_TOKEN, EMAIL_TRANSPORT_TOKEN } from '../mail.tokens';
 import { EmailTransport } from '../transports/email.transport';
@@ -218,7 +219,10 @@ export class EmailDispatcher {
       const base = frontendBaseUrlForLocale(row.locale);
       const token = this.preferencesToken.sign(row.userId);
       const encoded = encodeURIComponent(token);
-      const preferencesUrl = `${base}/email-preferences?token=${encoded}`;
+      // The browser page reads the token from the fragment, which is never sent
+      // to servers or captured in access logs. (The one-click POST must keep it
+      // in the URL: it is called server-to-server by the mailbox provider.)
+      const preferencesUrl = `${base}/email-preferences#token=${encoded}`;
       const oneClickUrl = `${apiPublicBaseUrl()}/email-preferences/one-click?token=${encoded}`;
 
       const effectiveSnapshot = downgradedToStats
@@ -276,7 +280,7 @@ export class EmailDispatcher {
         // Terminal delivery failure — record once, with the sanitized reason +
         // recipient context for monitoring. No retry (4xx = bad recipient/request).
         this.logger.warn(
-          `Email to ${maskRecipient(row.toEmail)} permanently failed (${err.httpStatus ?? err.providerCode ?? err.kind}): ` +
+          `Email to ${maskEmailAddress(row.toEmail)} permanently failed (${err.httpStatus ?? err.providerCode ?? err.kind}): ` +
             `${err.safeMessage ?? err.message} [outbox=${row.id}]`,
         );
         await this.outbox.markFailed(row.id, err);
@@ -318,11 +322,4 @@ export class EmailDispatcher {
   async countByStatus(status: (typeof OutboxStatus)[keyof typeof OutboxStatus]): Promise<number> {
     return this.outbox.countByStatus(status);
   }
-}
-
-/** Mask the local part of an email address for logs. */
-function maskRecipient(email: string): string {
-  const [local, domain] = (email ?? '').split('@');
-  if (!local || !domain) return '***';
-  return `${local.slice(0, 1)}***@${domain}`;
 }

@@ -359,7 +359,7 @@ Public, token in the query/body. Sets `digestFrequency = OFF`, deletes queued di
 
 ### `POST /api/v1/admin/retention-digest/run`
 
-Auth: JWT + `ADMIN`. Body: `{ "digestType": "weekly|monthly", "dryRun": true|false }`. Runs the current period on demand. A dry run is allowed while the engine is disabled; a real run obeys `RETENTION_DIGEST_ENABLED` and the per-period run lock. Throttled to 5/min.
+Auth: JWT + `ADMIN`. Body: `{ "digestType": "weekly|monthly", "dryRun": true|false }`. Runs the current period on demand. A dry run is allowed while the engine is disabled; a real run obeys `RETENTION_DIGEST_ENABLED` and the per-period run lock. `dryRun:false` **cannot** override a configured dry-run — ops must change `RETENTION_DIGEST_DRY_RUN` (or the AdminSettings key) first. Manual runs persist the admin's user id on `DigestRun.triggeredBy`. Throttled to 5/min.
 
 ### `GET /api/v1/admin/retention-digest/report?digestType=weekly&periodKey=2026-W52`
 

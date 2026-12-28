@@ -1395,6 +1395,8 @@ export class PrivacyService {
       { dataType: 'notifications', description: 'Notifications deleted after 1 year', retentionPeriodDays: 365, legalBasis: 'Legitimate interest (Article 6(1)(f))', autoDelete: true },
       { dataType: 'profile_view_stats', description: 'Pseudonymous profile-view rows deleted after 90 days', retentionPeriodDays: 90, legalBasis: 'Legitimate interest (Article 6(1)(f))', autoDelete: true },
       { dataType: 'digest_logs', description: 'Retention digest send/run audit rows deleted after 1 year', retentionPeriodDays: 365, legalBasis: 'Legitimate interest (Article 6(1)(f))', autoDelete: true },
+      { dataType: 'email_outbox', description: 'Queued email rows (including recipient address) deleted after 90 days', retentionPeriodDays: 90, legalBasis: 'Legitimate interest (Article 6(1)(f))', autoDelete: true },
+      { dataType: 'email_suppression', description: 'Suppressed addresses retained while suppression is active; reviewed annually', retentionPeriodDays: 0, legalBasis: 'Legitimate interest / sender reputation (Article 6(1)(f))', autoDelete: false },
       { dataType: 'suspicious_activity', description: 'Suspicious activity records retained for 2 years', retentionPeriodDays: 730, legalBasis: 'Legitimate interest (Article 6(1)(f))', autoDelete: true },
       { dataType: 'consent_records', description: 'Consent records retained for 7 years after withdrawal', retentionPeriodDays: 2555, legalBasis: 'Legal obligation (proof of consent)', autoDelete: false },
       { dataType: 'ip_addresses', description: 'IP addresses anonymized after 6 months', retentionPeriodDays: 180, legalBasis: 'Security (legitimate interest)', autoDelete: true },

@@ -25,12 +25,12 @@ describe('RetentionService — profile-view and outbox purge', () => {
     expect(ageDays).toBeLessThanOrEqual(91);
   });
 
-  it('deletes only terminal outbox rows older than 90 days', async () => {
+  it('deletes any stale outbox row older than 90 days', async () => {
     const count = await service.purgeOldEmailOutbox();
 
     expect(count).toBe(2);
     const where = prisma.emailOutbox.deleteMany.mock.calls[0][0].where;
-    expect(where.status).toEqual({ in: ['sent', 'failed', 'suppressed'] });
+    expect(where.status).toBeUndefined();
     expect(where.updatedAt.lt).toBeInstanceOf(Date);
   });
 
@@ -43,5 +43,35 @@ describe('RetentionService — profile-view and outbox purge', () => {
     const cutoff = prisma.digestSend.deleteMany.mock.calls[0][0].where.createdAt.lt as Date;
     expect(cutoff).toBeInstanceOf(Date);
     expect(new Date().getTime() - cutoff.getTime()).toBeGreaterThan(360 * 86_400_000);
+  });
+
+  it('erasure deletes outbox and suppression rows for the real address', async () => {
+    const model = () => ({
+      findUnique: jest.fn().mockResolvedValue({ email: ' Real@Example.com ' }),
+      findFirst: jest.fn().mockResolvedValue(null),
+      findMany: jest.fn().mockResolvedValue([]),
+      update: jest.fn().mockResolvedValue({}),
+      updateMany: jest.fn().mockResolvedValue({ count: 0 }),
+      deleteMany: jest.fn().mockResolvedValue({ count: 0 }),
+      create: jest.fn().mockResolvedValue({}),
+    });
+    const models = new Map<string, ReturnType<typeof model>>();
+    const tx: any = new Proxy(
+      {},
+      {
+        get: (_target, key: string) => {
+          if (!models.has(key)) models.set(key, model());
+          return models.get(key);
+        },
+      },
+    );
+    prisma.$transaction = jest.fn(async (fn: any) => fn(tx));
+
+    await service.executeUserDeletion('user-1', 'deletion-1');
+
+    expect(tx.emailOutbox.deleteMany).toHaveBeenCalledWith({ where: { userId: 'user-1' } });
+    expect(tx.emailSuppression.deleteMany).toHaveBeenCalledWith({
+      where: { email: 'real@example.com' },
+    });
   });
 });

@@ -49,8 +49,13 @@ export interface DigestRunSummary {
 }
 
 export interface DigestRunOptions {
-  /** Admin can force a dry-run even while the engine is disabled. */
+  /**
+   * Admin can force a dry-run even while the engine is disabled. It can never
+   * force a live send while the configured dry-run is on.
+   */
   dryRun?: boolean;
+  /** Admin user id, persisted on DigestRun for attribution. */
+  triggeredBy?: string;
 }
 
 interface Candidate {
@@ -170,9 +175,12 @@ export class RetentionDigestService {
     options?: DigestRunOptions,
   ): Promise<DigestRunSummary> {
     const configured = await this.config.load();
-    const dryRun = options?.dryRun ?? configured.dryRun;
+    // A manual call can only ADD safety (force a dry-run). It can never turn a
+    // configured dry-run into a live send — that requires changing the config.
+    const requestedDryRun = options?.dryRun === true;
+    const dryRun = requestedDryRun ? true : configured.dryRun;
     // A forced dry-run is allowed while disabled; a real run is not.
-    const enabled = options?.dryRun === true ? true : configured.enabled;
+    const enabled = requestedDryRun ? true : configured.enabled;
     const config: RetentionDigestConfig = { ...configured, enabled, dryRun };
     const summary = emptySummary(cadence, period.periodKey, config);
 
@@ -190,7 +198,7 @@ export class RetentionDigestService {
       return result;
     }
 
-    const run = await this.acquireRun(cadence, period.periodKey);
+    const run = await this.acquireRun(cadence, period.periodKey, options?.triggeredBy);
     if (!run) {
       this.logger.log(`Retention digest already ran — ${cadence} ${period.periodKey}`);
       return summary;
@@ -603,6 +611,7 @@ export class RetentionDigestService {
   private async acquireRun(
     cadence: DigestCadence,
     periodKey: string,
+    triggeredBy?: string,
   ): Promise<{ id: string } | null> {
     const existing = await this.prisma.digestRun.findUnique({
       where: { digestType_periodKey: { digestType: cadence, periodKey } },
@@ -618,14 +627,24 @@ export class RetentionDigestService {
       }
       return this.prisma.digestRun.update({
         where: { id: existing.id },
-        data: { status: 'running', startedAt: new Date(), finishedAt: null },
+        data: {
+          status: 'running',
+          startedAt: new Date(),
+          finishedAt: null,
+          ...(triggeredBy ? { triggeredBy } : {}),
+        },
         select: { id: true },
       });
     }
 
     try {
       return await this.prisma.digestRun.create({
-        data: { digestType: cadence, periodKey, status: 'running' },
+        data: {
+          digestType: cadence,
+          periodKey,
+          status: 'running',
+          triggeredBy: triggeredBy ?? null,
+        },
         select: { id: true },
       });
     } catch (err) {

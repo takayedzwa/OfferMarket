@@ -4,6 +4,7 @@ import { PrismaService } from '../../../prisma/prisma.service';
 import { normalizeEmail } from '../email-message';
 import type { EmailCategory } from '../email-message';
 import { NotificationEventType } from '../../notifications/notification.types';
+import { maskEmailAddress } from '../mask-email';
 
 // ============================================================================
 // EMAIL DELIVERY GATE — the "may we send this?" decision at dispatch time
@@ -209,7 +210,7 @@ export class EmailDeliveryGate {
       update: { brevoEventId, providerMessageId },
       create: { email: normalizeEmail(email), reason, brevoEventId, providerMessageId },
     });
-    this.logger.warn(`Suppressed ${email} (${reason})`);
+    this.logger.warn(`Suppressed ${maskEmailAddress(email)} (${reason})`);
   }
 
   /** True if an address is currently suppressed (any reason). */

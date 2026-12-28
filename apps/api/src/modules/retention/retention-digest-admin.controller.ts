@@ -5,6 +5,7 @@ import {
   Get,
   Post,
   Query,
+  Req,
   UseGuards,
 } from '@nestjs/common';
 import { Throttle } from '@nestjs/throttler';
@@ -35,10 +36,11 @@ export class RetentionDigestAdminController {
 
   @Post('run')
   @Throttle({ short: { ttl: 60_000, limit: 5 } })
-  run(@Body() dto: RunDigestDto) {
+  run(@Body() dto: RunDigestDto, @Req() req: any) {
+    const options = { dryRun: dto.dryRun, triggeredBy: req.user?.id };
     return dto.digestType === 'weekly'
-      ? this.digest.runWeekly(undefined, { dryRun: dto.dryRun })
-      : this.digest.runMonthly(undefined, { dryRun: dto.dryRun });
+      ? this.digest.runWeekly(undefined, options)
+      : this.digest.runMonthly(undefined, options);
   }
 
   /** Treated-vs-holdout KPI report for one period. */

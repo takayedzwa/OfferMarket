@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service';
 import { buildNudgeReport } from '../workers/profile-completeness';
+import { NUDGE_WORKER_SELECT } from '../workers/nudge-worker-select';
 
 // ============================================================================
 // RETENTION DIGEST REPORT
@@ -94,12 +95,16 @@ export class RetentionDigestReportService {
     const notificationIds = rows
       .map((row) => row.notificationId)
       .filter((id): id is string => !!id);
-    const outboxRows = notificationIds.length
-      ? await this.prisma.emailOutbox.findMany({
-          where: { notificationId: { in: notificationIds } },
-          select: { status: true },
-        })
-      : [];
+    // Chunk the IN list: a large period can exceed Postgres's parameter limit.
+    const outboxRows: Array<{ status: string }> = [];
+    for (let i = 0; i < notificationIds.length; i += 500) {
+      const chunk = notificationIds.slice(i, i + 500);
+      const found = await this.prisma.emailOutbox.findMany({
+        where: { notificationId: { in: chunk } },
+        select: { status: true },
+      });
+      outboxRows.push(...found);
+    }
 
     const delivery = {
       pending: 0,
@@ -130,13 +135,7 @@ export class RetentionDigestReportService {
     const workers = userIds.length
       ? await this.prisma.worker.findMany({
           where: { userId: { in: userIds }, deletedAt: null },
-          include: {
-            skills: true,
-            certifications: true,
-            languages: true,
-            education: true,
-            projectExperiences: true,
-          },
+          select: NUDGE_WORKER_SELECT,
         })
       : [];
     const workerByUser = new Map(workers.map((worker) => [worker.userId, worker]));

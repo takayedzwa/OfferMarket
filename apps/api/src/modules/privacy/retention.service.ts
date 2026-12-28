@@ -111,20 +111,18 @@ export class RetentionService {
   // ============================================================================
 
   /**
-   * Delete terminal outbox rows (sent / failed / suppressed) after 90 days.
-   * Pending and sending rows are left for the dispatcher/reaper.
+   * Delete any outbox row (terminal or stale pending) after 90 days. Pending
+   * rows should normally fail out long before this; the hard cap prevents an
+   * address being retained indefinitely after an erasure or a stuck row.
    */
   async purgeOldEmailOutbox(): Promise<number> {
     const cutoff = new Date(Date.now() - 90 * 24 * 60 * 60 * 1000);
 
     const result = await this.prisma.emailOutbox.deleteMany({
-      where: {
-        status: { in: ['sent', 'failed', 'suppressed'] },
-        updatedAt: { lt: cutoff },
-      },
+      where: { updatedAt: { lt: cutoff } },
     });
 
-    this.logger.log(`Purged ${result.count} terminal email outbox rows`);
+    this.logger.log(`Purged ${result.count} stale email outbox rows`);
     return result.count;
   }
 
@@ -231,6 +229,13 @@ export class RetentionService {
    */
   async executeUserDeletion(userId: string, deletionRequestId: string): Promise<void> {
     await this.prisma.$transaction(async (tx) => {
+      // Capture the real address before anonymizing, so email artifacts that
+      // store it (outbox, suppression list) can be removed too.
+      const existingUser = await tx.user.findUnique({
+        where: { id: userId },
+        select: { email: true },
+      });
+
       // 1. Anonymize user record — merge both previous implementations
       const anonymizedEmail = `deleted-${userId}@offermarket.nl`;
       await tx.user.update({
@@ -347,6 +352,18 @@ export class RetentionService {
       await tx.digestSend.deleteMany({
         where: { userId },
       });
+
+      // 6b. Delete email artifacts containing the real address. Queued rows
+      // would otherwise keep the address for up to 90 days, and suppression
+      // rows are retained indefinitely.
+      await tx.emailOutbox.deleteMany({
+        where: { userId },
+      });
+      if (existingUser?.email) {
+        await tx.emailSuppression.deleteMany({
+          where: { email: existingUser.email.trim().toLowerCase() },
+        });
+      }
 
       // 7. Withdraw all consents (keep records for audit trail)
       await tx.consent.updateMany({
