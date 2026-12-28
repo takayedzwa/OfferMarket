@@ -2,7 +2,7 @@
 
 **GDPR Article 30 — Record of Processing Activities**
 
-*Last updated: July 11, 2026*
+*Last updated: December 28, 2026*
 *Controller: OfferMarket B.V.*
 
 ---
@@ -148,10 +148,10 @@
 | **Legal Basis** | Consent (Art. 6(1)(a)) for marketing; Contract performance for service notifications |
 | **Data Categories** | Email addresses, phone numbers, notification preferences |
 | **Data Subjects** | All users |
-| **Recipients** | AWS SES (email), Twilio (SMS) |
-| **Retention** | 1 year for notification records |
-| **Transfers** | AWS EU, Twilio |
-| **Technical Measures** | Preference management, unsubscribe mechanism |
+| **Recipients** | Brevo (email), Twilio (SMS) |
+| **Retention** | 1 year for notification records; 90 days for email outbox rows |
+| **Transfers** | Brevo (EU), Twilio (US, with SCCs) |
+| **Technical Measures** | Preference management, unsubscribe mechanism, Postgres outbox with retry/suppression, masked recipient logs |
 
 ### 11. Verification Documents
 
@@ -179,13 +179,28 @@
 | **Transfers** | None |
 | **Technical Measures** | IP anonymization after 6 months, userId anonymization on deletion |
 
+### 13. Profile-View Analytics & Retention Digest
+
+| Field | Value |
+|-------|-------|
+| **Purpose** | Show workers aggregate interest in their profile and send factual weekly/monthly summaries; optionally send profile-completion tips to workers who opt in; measure completion with a deterministic holdout |
+| **Legal Basis** | Legitimate interest (Art. 6(1)(f)) for pseudonymous profile-view statistics, the factual service summary and product measurement — the service-vs-marketing classification remains under counsel review; Consent (Art. 6(1)(a)) for profile-completion tips |
+| **Data Categories** | Pseudonymous viewer keys (HMAC of employer id), daily view dates and aggregate unique-viewer counts; worker email address; digest engagement snapshot (view/offer counts, nudge score and non-sensitive gaps); digest send/run audit rows; digest frequency and nudge consent |
+| **Data Subjects** | Workers; employers only as pseudonymous view events (employer identity is never stored or disclosed) |
+| **Recipients** | Brevo (email delivery); internal operations; no employer identity is disclosed to workers |
+| **Retention** | Profile-view rows 90 days; digest send/run rows 1 year; email outbox rows 90 days; suppression entries while the suppression is active (reviewed annually); all deleted on erasure |
+| **Transfers** | Brevo (EU) |
+| **Technical Measures** | HMAC viewer keys, k-anonymity threshold of 5 unique employers, no employer id/IP/user-agent/referrer stored, 90-day purge, dispatch-time consent and restriction re-checks, opt-in only for completion tips, admin-only run/report with dry-run default, deterministic holdout that receives no email |
+| **DPIA** | Addendum pending — see [DPIA document](dpia.md) |
+
 ---
 
 ## Processors
 
 | Processor | Purpose | Data Categories | Location | DPA |
 |-----------|---------|-----------------|----------|-----|
-| **Amazon Web Services** | Cloud infrastructure, storage, email | All categories | EU (Frankfurt) | Yes |
+| **Amazon Web Services** | Cloud infrastructure and storage | All categories | EU (Frankfurt) | Yes |
+| **Brevo** | Transactional email delivery, including the retention digest | Email addresses, notification preferences, delivery events | EU (France) | To be confirmed — obtain/confirm DPA |
 | **Stripe** | Payment processing | Financial data | US (with SCCs) | Yes |
 | **PostHog** | Product analytics | Usage data (consent-based) | EU | Yes |
 | **Twilio** | SMS notifications | Phone numbers | US (with SCCs) | Yes |
