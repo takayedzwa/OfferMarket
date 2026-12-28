@@ -16,7 +16,8 @@
 #   flyctl secrets set DATABASE_URL=postgresql://...  (Neon)
 #   flyctl secrets set REDIS_URL=redis://...           (Upstash)
 #   flyctl secrets set FRONTEND_URL=https://offermarket.nl
-#   flyctl secrets set JWT_SECRET=... JWT_REFRESH_SECRET=... ENCRYPTION_KEY=...
+#   flyctl secrets set JWT_SECRET=... JWT_REFRESH_SECRET=... ENCRYPTION_KEY=... \
+#     PROFILE_VIEW_PEPPER=... EMAIL_PREFERENCES_SECRET=...
 #   flyctl secrets set AWS_ACCESS_KEY_ID=... AWS_SECRET_ACCESS_KEY=... \
 #     AWS_REGION=... SES_FROM_EMAIL=... AWS_S3_BUCKET=... \
 #     STRIPE_SECRET_KEY=... STRIPE_WEBHOOK_SECRET=... STRIPE_PRICE_ID_INTRODUCTION=... \

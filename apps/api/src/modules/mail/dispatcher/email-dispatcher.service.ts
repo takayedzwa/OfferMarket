@@ -4,6 +4,9 @@ import { PrismaService } from '../../../prisma/prisma.service';
 import { EmailConfig, defaultEmailConfig } from '../email-config';
 import { EmailError } from '../email.errors';
 import { buildEmailMessage, renderNotificationEmail } from '../email-renderer';
+import { renderRetentionDigestEmail, RetentionDigestData } from '../templates/retention-digest';
+import { EmailPreferencesTokenService } from '../email-preferences-token.service';
+import { apiPublicBaseUrl, frontendBaseUrlForLocale } from '../../../common/frontend-url';
 import { EMAIL_CONFIG_TOKEN, EMAIL_TRANSPORT_TOKEN } from '../mail.tokens';
 import { EmailTransport } from '../transports/email.transport';
 import { EmailDeliveryGate } from './email-delivery-gate';
@@ -56,6 +59,7 @@ export class EmailDispatcher {
     private readonly prisma: PrismaService,
     private readonly outbox: EmailOutboxService,
     private readonly gate: EmailDeliveryGate,
+    private readonly preferencesToken: EmailPreferencesTokenService,
     @Optional() @Inject(EMAIL_TRANSPORT_TOKEN) transport?: EmailTransport,
     @Optional() @Inject(EMAIL_CONFIG_TOKEN) config?: EmailConfig,
   ) {
@@ -116,7 +120,13 @@ export class EmailDispatcher {
 
     const notification = await this.prisma.notification.findUnique({
       where: { id: row.notificationId },
-      select: { notificationType: true, title: true, body: true, actionUrl: true },
+      select: {
+        notificationType: true,
+        title: true,
+        body: true,
+        actionUrl: true,
+        actionData: true,
+      },
     });
     if (!notification) {
       // Notification was deleted (e.g. retention purge / user erasure cascade).
@@ -125,6 +135,7 @@ export class EmailDispatcher {
     }
 
     // Gate: re-check restrictions that may have activated since enqueue.
+    let downgradedToStats = false;
     const decision = await this.gate.canSend({
       userId: row.userId,
       toEmail: row.toEmail,
@@ -132,35 +143,122 @@ export class EmailDispatcher {
       notificationType: notification.notificationType,
     });
     if (!decision.ok) {
-      // A processing-restricted recipient must not be emailed; a suppressed
-      // address must not be re-sent (reputation). Mark terminal so we don't keep
-      // re-processing their data (which is itself processing). Suppression uses
-      // the distinct `suppressed` status; policy blocks use `failed`.
-      this.logger.debug(`Outbox row ${row.id} blocked by delivery gate: ${decision.reason}`);
-      if (decision.reason === 'suppressed') {
-        await this.outbox.markSuppressed(row.id, `address suppressed`);
+      // A lifecycle digest whose only problem is a withdrawn profile-tips
+      // consent can still be delivered as the factual stats email under the
+      // notification category. If notification consent is also withdrawn, the
+      // fallback is denied too and the row is blocked.
+      const canDowngrade =
+        row.emailType === 'retention_digest' &&
+        row.category === 'lifecycle' &&
+        decision.reason === 'no_consent';
+
+      if (canDowngrade) {
+        const fallback = await this.gate.canSend({
+          userId: row.userId,
+          toEmail: row.toEmail,
+          category: 'notification',
+          notificationType: notification.notificationType,
+        });
+        if (fallback.ok) {
+          downgradedToStats = true;
+        } else {
+          this.logger.debug(`Outbox row ${row.id} blocked by delivery gate: ${fallback.reason}`);
+          await this.outbox.markFailed(row.id, `delivery blocked: ${fallback.reason}`);
+          return;
+        }
       } else {
-        await this.outbox.markFailed(row.id, `delivery blocked: ${decision.reason}`);
+        // A processing-restricted recipient must not be emailed; a suppressed
+        // address must not be re-sent (reputation). Mark terminal so we don't keep
+        // re-processing their data (which is itself processing). Suppression uses
+        // the distinct `suppressed` status; policy blocks use `failed`.
+        this.logger.debug(`Outbox row ${row.id} blocked by delivery gate: ${decision.reason}`);
+        if (decision.reason === 'suppressed') {
+          await this.outbox.markSuppressed(row.id, `address suppressed`);
+        } else {
+          await this.outbox.markFailed(row.id, `delivery blocked: ${decision.reason}`);
+        }
+        return;
       }
-      return;
     }
 
     // Render at send time (intent-only storage). The stored `row.locale` is the
     // recipient's preferredLocale at enqueue time; we use it rather than
     // re-fetching the user.
-    const rendered = renderNotificationEmail(
-      notification.title,
-      notification.body,
-      notification.actionUrl ?? '',
-      row.locale,
-    );
+    let rendered: ReturnType<typeof renderNotificationEmail>;
+    let headers: Record<string, string> | undefined;
+
+    if (row.emailType === 'retention_digest') {
+      if (!row.userId) {
+        await this.outbox.markFailed(row.id, 'digest recipient missing');
+        return;
+      }
+
+      const eligibility = await this.checkDigestEligibility(row.userId);
+      if (!eligibility.ok) {
+        await this.outbox.markFailed(row.id, eligibility.reason);
+        return;
+      }
+
+      if (!notification.actionData) {
+        await this.outbox.markFailed(row.id, 'digest snapshot missing');
+        return;
+      }
+
+      const snapshot = notification.actionData as unknown as Partial<RetentionDigestData>;
+      if (
+        typeof snapshot !== 'object' ||
+        !snapshot.cadence ||
+        typeof snapshot.includeNudge !== 'boolean' ||
+        !Array.isArray(snapshot.nudgeGaps)
+      ) {
+        await this.outbox.markFailed(row.id, 'invalid digest snapshot');
+        return;
+      }
+
+      const base = frontendBaseUrlForLocale(row.locale);
+      const token = this.preferencesToken.sign(row.userId);
+      const encoded = encodeURIComponent(token);
+      const preferencesUrl = `${base}/email-preferences?token=${encoded}`;
+      const oneClickUrl = `${apiPublicBaseUrl()}/email-preferences/one-click?token=${encoded}`;
+
+      const effectiveSnapshot = downgradedToStats
+        ? { ...snapshot, includeNudge: false }
+        : snapshot;
+
+      rendered = renderRetentionDigestEmail(
+        effectiveSnapshot as RetentionDigestData,
+        row.locale,
+        {
+          dashboardUrl: `${base}/dashboard/worker`,
+          profileEditUrl: `${base}/profile/edit`,
+          preferencesUrl,
+          unsubscribeUrl: preferencesUrl,
+          privacyUrl: `${base}/privacy`,
+        },
+      );
+
+      headers = {
+        'List-Unsubscribe': `<${oneClickUrl}>`,
+        'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click',
+      };
+    } else {
+      rendered = renderNotificationEmail(
+        notification.title,
+        notification.body,
+        notification.actionUrl ?? '',
+        row.locale,
+      );
+    }
+
     const msg = buildEmailMessage(
       {
         to: row.toEmail,
         subject: rendered.subject,
         text: rendered.text,
+        html: rendered.html,
+        headers,
         emailType: row.emailType as never,
-        category: row.category as never,
+        category: (downgradedToStats ? 'notification' : row.category) as never,
         locale: row.locale,
         tags: [row.emailType],
       },
@@ -175,7 +273,7 @@ export class EmailDispatcher {
         // Terminal delivery failure — record once, with the sanitized reason +
         // recipient context for monitoring. No retry (4xx = bad recipient/request).
         this.logger.warn(
-          `Email to ${row.toEmail} permanently failed (${err.httpStatus ?? err.providerCode ?? err.kind}): ` +
+          `Email to ${maskRecipient(row.toEmail)} permanently failed (${err.httpStatus ?? err.providerCode ?? err.kind}): ` +
             `${err.safeMessage ?? err.message} [outbox=${row.id}]`,
         );
         await this.outbox.markFailed(row.id, err);
@@ -186,8 +284,41 @@ export class EmailDispatcher {
     }
   }
 
+  /**
+   * Dispatch-time digest re-check: the user may have unsubscribed or hidden
+   * their profile after the email was enqueued. Consent is re-checked by the
+   * delivery gate; this covers the digest-specific preference and visibility.
+   */
+  private async checkDigestEligibility(
+    userId: string,
+  ): Promise<{ ok: true } | { ok: false; reason: string }> {
+    const user = await this.prisma.user.findUnique({
+      where: { id: userId },
+      select: {
+        status: true,
+        digestFrequency: true,
+        worker: { select: { profileVisibility: true, deletedAt: true } },
+      },
+    });
+
+    if (!user) return { ok: false, reason: 'recipient no longer exists' };
+    if (user.status !== 'ACTIVE') return { ok: false, reason: 'recipient not active' };
+    if (user.digestFrequency === 'OFF') return { ok: false, reason: 'digest opted out' };
+    if (!user.worker || user.worker.deletedAt || user.worker.profileVisibility === 'HIDDEN') {
+      return { ok: false, reason: 'digest profile not visible' };
+    }
+    return { ok: true };
+  }
+
   /** Test/ops helper: how many rows are currently in a given status. */
   async countByStatus(status: (typeof OutboxStatus)[keyof typeof OutboxStatus]): Promise<number> {
     return this.outbox.countByStatus(status);
   }
+}
+
+/** Mask the local part of an email address for logs. */
+function maskRecipient(email: string): string {
+  const [local, domain] = (email ?? '').split('@');
+  if (!local || !domain) return '***';
+  return `${local.slice(0, 1)}***@${domain}`;
 }

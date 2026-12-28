@@ -17,6 +17,8 @@ export type EmailCategory =
   | 'transactional'
   // Offer/message/support notifications — user-toggleable (opt-out by default).
   | 'notification'
+  // Profile-tips nudge block — explicitly opt-in (RETENTION_DIGEST consent).
+  | 'lifecycle'
   // Newsletters/promotions — explicit opt-in (out of scope for now).
   | 'marketing';
 
@@ -24,7 +26,8 @@ export type EmailType =
   | 'email_verification'
   | 'phone_verification'
   | 'password_reset'
-  | 'notification';
+  | 'notification'
+  | 'retention_digest';
 
 export interface EmailMessage {
   /** Recipient address, normalized (trim + lower-case) by the caller. */
@@ -48,6 +51,11 @@ export interface EmailMessage {
   tags?: string[];
   /** Opaque metadata forwarded to the provider for webhook correlation. */
   metadata?: Record<string, string>;
+  /**
+   * Optional provider headers (e.g. List-Unsubscribe / List-Unsubscribe-Post).
+   * Never used for content; transports pass them through unchanged.
+   */
+  headers?: Record<string, string>;
 }
 
 export interface EmailSendResult {

@@ -4,6 +4,7 @@ import { useTranslations } from 'next-intl';
 import { Link } from '@/i18n/navigation';
 import Navbar from '@/components/Navbar';
 import ConsentCard from '@/components/privacy/DataSummaryCard';
+import DigestFrequencyCard from '@/components/privacy/DigestFrequencyCard';
 
 export default function ConsentPage() {
   const t = useTranslations('privacy.consent');
@@ -24,6 +25,10 @@ export default function ConsentPage() {
         </div>
 
         <ConsentCard />
+
+        <div className="mt-6">
+          <DigestFrequencyCard />
+        </div>
 
         <div className="mt-6 bg-blue-50 border border-blue-200 rounded-lg p-4">
           <p className="text-sm text-blue-800">

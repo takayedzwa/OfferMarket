@@ -6,6 +6,7 @@ import { AuthService } from './auth.service';
 import { RegisterWorkerDto, RegisterEmployerDto, RegisterAdminDto, RegisterSupportDto } from './dto/auth.dto';
 import { ForgotPasswordDto, ResetPasswordDto } from './dto/reset-password.dto';
 import { UpdatePreferredLocaleDto } from './dto/preferred-locale.dto';
+import { UpdateDigestFrequencyDto } from './dto/digest-frequency.dto';
 
 @Controller('auth')
 // SECURITY (CSRF assessment): authentication is bearer-token based — the
@@ -63,6 +64,7 @@ export class AuthController {
       firstName: user.firstName,
       lastName: user.lastName,
       preferredLocale: user.preferredLocale,
+      digestFrequency: user.digestFrequency,
     };
   }
 
@@ -78,6 +80,18 @@ export class AuthController {
   @UseGuards(JwtAuthGuard)
   async updatePreferredLocale(@Request() req: any, @Body() dto: UpdatePreferredLocaleDto) {
     return this.authService.updatePreferredLocale(req.user.id, dto.preferredLocale);
+  }
+
+  // ============================================================================
+  // UPDATE DIGEST FREQUENCY (retention email preference)
+  // ============================================================================
+  // A preference, not a consent: the profile-tips nudge is separately gated by
+  // RETENTION_DIGEST. userId comes from the verified JWT (never the body).
+
+  @Patch('me/digest-frequency')
+  @UseGuards(JwtAuthGuard)
+  async updateDigestFrequency(@Request() req: any, @Body() dto: UpdateDigestFrequencyDto) {
+    return this.authService.updateDigestFrequency(req.user.id, dto.digestFrequency);
   }
 
   // ============================================================================

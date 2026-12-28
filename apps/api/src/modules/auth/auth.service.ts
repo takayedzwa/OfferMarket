@@ -1,5 +1,5 @@
 import { Injectable, BadRequestException, UnauthorizedException, ForbiddenException, ConflictException, Logger } from '@nestjs/common';
-import { Prisma } from '@prisma/client';
+import { DigestFrequency, Prisma } from '@prisma/client';
 import { ERROR_CODES } from '../../i18n/error-codes';
 import { PrismaService } from '../../prisma/prisma.service';
 import { TrustService } from '../trust/trust.service';
@@ -843,6 +843,19 @@ export class AuthService {
       where: { id: userId },
       data: { preferredLocale },
       select: { id: true, preferredLocale: true },
+    });
+  }
+
+  /**
+   * Update the worker's retention digest cadence (AUTO/WEEKLY/MONTHLY/OFF).
+   * This is a preference, not consent; RETENTION_DIGEST separately gates the
+   * profile-tips nudge block.
+   */
+  async updateDigestFrequency(userId: string, digestFrequency: DigestFrequency) {
+    return this.prisma.user.update({
+      where: { id: userId },
+      data: { digestFrequency },
+      select: { id: true, digestFrequency: true },
     });
   }
 

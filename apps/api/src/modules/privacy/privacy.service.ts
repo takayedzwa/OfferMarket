@@ -16,6 +16,7 @@ import {
 } from '@prisma/client';
 import { NotificationEventType } from '../notifications/notification.types';
 import { profileViewerKey } from '../workers/profile-view-key';
+import { PROFILE_VIEW_K_ANONYMITY_THRESHOLD } from '../workers/profile-view.constants';
 import { amsterdamDateOnlyDaysAgo } from '../workers/zoned-date';
 
 /**
@@ -428,18 +429,11 @@ export class PrivacyService {
     // Profile-view data is exported as aggregate counts only — never viewer
     // keys or identities. The employer sees how many profiles they viewed,
     // not which workers (beyond the public ids already in their offers).
+    // The worker's count uses the same k-anonymity gating as the dashboard.
     const viewStatsSince = amsterdamDateOnlyDaysAgo(90);
 
     const profileViewStats = worker
-      ? {
-          uniqueEmployersLast90Days: (
-            await this.prisma.profileViewDaily.findMany({
-              where: { workerId: worker.id, viewDate: { gte: viewStatsSince } },
-              distinct: ['viewerKey'],
-              select: { viewerKey: true },
-            })
-          ).length,
-        }
+      ? await this.buildProfileViewStats(worker, viewStatsSince)
       : null;
 
     const employerViewActivity = employer
@@ -469,6 +463,34 @@ export class PrivacyService {
       auditLogs,
       gdprFlags,
     };
+  }
+
+  /**
+   * Build the worker's DSAR view stats using the same k-anonymity rules as the
+   * dashboard: no exact count below the threshold, and no count at all for
+   * SELECTED_COMPANIES or HIDDEN profiles.
+   */
+  private async buildProfileViewStats(
+    worker: { id: string; profileVisibility: string },
+    since: Date,
+  ): Promise<{ uniqueEmployersLast90Days: number | null; gatedReason: string | null }> {
+    if (worker.profileVisibility === 'HIDDEN') {
+      return { uniqueEmployersLast90Days: null, gatedReason: 'HIDDEN' };
+    }
+    if (worker.profileVisibility === 'SELECTED_COMPANIES') {
+      return { uniqueEmployersLast90Days: null, gatedReason: 'SELECTED_COMPANIES' };
+    }
+
+    const rows = await this.prisma.profileViewDaily.findMany({
+      where: { workerId: worker.id, viewDate: { gte: since } },
+      distinct: ['viewerKey'],
+      select: { viewerKey: true },
+    });
+
+    if (rows.length < PROFILE_VIEW_K_ANONYMITY_THRESHOLD) {
+      return { uniqueEmployersLast90Days: null, gatedReason: 'BELOW_THRESHOLD' };
+    }
+    return { uniqueEmployersLast90Days: rows.length, gatedReason: null };
   }
 
   /**

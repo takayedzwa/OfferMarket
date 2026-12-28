@@ -4,6 +4,7 @@ import { PrismaService } from '../../prisma/prisma.service';
 import { NotificationsGateway } from './notifications.gateway';
 import { EmailOutboxService } from '../mail/dispatcher/email-outbox.service';
 import { EmailDeliveryGate } from '../mail/dispatcher/email-delivery-gate';
+import type { EmailCategory, EmailType } from '../mail/email-message';
 import {
   NotificationEventType,
   OfferReceivedPayload,
@@ -40,6 +41,16 @@ import {
 /** Display-only English fallback formatting of integer minor units (cents). */
 function formatMinor(amountMinor: number, currency: string): string {
   return new Intl.NumberFormat('en', { style: 'currency', currency }).format(amountMinor / 100);
+}
+
+/** Input for the Phase 3 digest job: a frozen snapshot + nudge decision. */
+export interface RetentionDigestNotificationInput {
+  userId: string;
+  cadence: 'weekly' | 'monthly';
+  includeNudge: boolean;
+  title: string;
+  body: string;
+  snapshot: Record<string, unknown>;
 }
 
 @Injectable()
@@ -253,6 +264,11 @@ export class NotificationsService {
     channelEmail: boolean;
     channelPush?: boolean;
     channelSms?: boolean;
+    /** Mark a notification as already read (digests should not inflate unread). */
+    isRead?: boolean;
+    /** Outbox type/category override (retention digests use their own). */
+    emailType?: EmailType;
+    emailCategory?: EmailCategory;
     /**
      * i18n interpolation params stored on the Notification row (Json? column).
      * The frontend renders the localized title/body client-side from
@@ -289,18 +305,26 @@ export class NotificationsService {
 
       // Resolve the recipient's email + locale before the transaction so the tx
       // body stays lean and the same value is used for the outbox intent row.
-      let recipient: { email: string; preferredLocale: string } | null = null;
+      let recipient: { email: string; preferredLocale: string; digestFrequency: string } | null = null;
       let emailConsent = true;
       if (data.channelEmail) {
         recipient = await this.prisma.user.findUnique({
           where: { id: data.userId },
-          select: { email: true, preferredLocale: true },
+          select: { email: true, preferredLocale: true, digestFrequency: true },
         });
+        // A digest must not be enqueued for a worker who has opted out. This is
+        // checked again at dispatch time (the race window is covered there).
+        if (data.emailType === 'retention_digest' && recipient?.digestFrequency === 'OFF') {
+          return undefined;
+        }
         // Consent is checked at enqueue so a user who has opted out of email
         // notifications never gets an outbox row (and thus never gets emailed).
         // The Notification row + WebSocket push are unaffected — consent is
         // email-only. The EmailDeliveryGate re-checks at dispatch time too.
-        emailConsent = await this.emailDeliveryGate.hasEmailConsent(data.userId, 'notification');
+        emailConsent = await this.emailDeliveryGate.hasEmailConsent(
+          data.userId,
+          data.emailCategory ?? 'notification',
+        );
       }
 
       // 1. Persist the Notification (+ EmailOutbox row, atomically). The outbox
@@ -319,6 +343,8 @@ export class NotificationsService {
             channelEmail: data.channelEmail,
             channelPush: data.channelPush ?? false,
             channelSms: data.channelSms ?? false,
+            isRead: data.isRead ?? false,
+            readAt: data.isRead ? new Date() : null,
           },
         });
 
@@ -328,8 +354,8 @@ export class NotificationsService {
               toEmail: recipient.email,
               notificationId: created.id,
               userId: data.userId,
-              emailType: 'notification',
-              category: 'notification',
+              emailType: data.emailType ?? 'notification',
+              category: data.emailCategory ?? 'notification',
               locale: recipient.preferredLocale,
             },
             tx,
@@ -358,6 +384,35 @@ export class NotificationsService {
       // Don't throw — notification failure should not break the primary operation
       return null;
     }
+  }
+
+  /**
+   * Enqueue a retention digest as a silent in-app notification + email.
+   * The caller (the Phase 3 digest service) decides eligibility and
+   * `includeNudge`; this method applies the matching email category/consent
+   * (`lifecycle` → RETENTION_DIGEST, `notification` → EMAIL_NOTIFICATIONS) and
+   * stores the frozen snapshot on the Notification row for render-at-send.
+   */
+  async createRetentionDigest(input: RetentionDigestNotificationInput) {
+    return this.createAndDeliver({
+      userId: input.userId,
+      notificationType:
+        input.cadence === 'weekly' ? 'retention_weekly_digest' : 'retention_monthly_digest',
+      category: 'retention',
+      title: input.title,
+      body: input.body,
+      actionUrl: '/dashboard/worker',
+      channelEmail: true,
+      channelPush: false,
+      isRead: true,
+      emailType: 'retention_digest',
+      emailCategory: input.includeNudge ? 'lifecycle' : 'notification',
+      actionData: {
+        ...input.snapshot,
+        cadence: input.cadence,
+        includeNudge: input.includeNudge,
+      },
+    });
   }
 
   // ============================================================================

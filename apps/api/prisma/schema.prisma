@@ -47,6 +47,11 @@ model User {
   // validation list in the PATCH endpoint + apps/web/src/i18n/routing.ts.
   preferredLocale String @default("en")
 
+  // Retention digest cadence. This is a preference, not a consent: AUTO sends
+  // weekly only when there was activity, otherwise monthly. RETENTION_DIGEST
+  // consent separately gates the profile-tips nudge block.
+  digestFrequency DigestFrequency @default(AUTO)
+
   // Referral program: this user's personal invite code (null until the user
   // first opens the referral dashboard — generated lazily via crypto.randomBytes
   // from an unambiguous alphabet and assigned under the unique constraint).
@@ -254,6 +259,7 @@ model ProfileViewDaily {
 
   @@unique([workerId, viewerKey, viewDate])
   @@index([workerId, viewDate])
+  @@index([viewerKey, viewDate])
   @@index([viewDate])
 }
 
@@ -1546,6 +1552,7 @@ enum ConsentType {
   EMAIL_NOTIFICATIONS
   PROFILE_VISIBLE
   MARKETING
+  RETENTION_DIGEST // Opt-in for the profile-tips nudge block in the digest
   ID_VERIFICATION
   KVK_PROCESSING
 }
@@ -1555,6 +1562,15 @@ enum ConsentStatus {
   WITHDRAWN
   EXPIRED
   REVOKED
+}
+
+// Retention digest cadence (preference, not consent). AUTO = weekly when there
+// was a profile view or offer in the last week, monthly otherwise.
+enum DigestFrequency {
+  AUTO
+  WEEKLY
+  MONTHLY
+  OFF
 }
 
 enum LegalBasis {

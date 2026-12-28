@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service';
 import { buildNudgeReport, CompletenessGap } from './profile-completeness';
+import { PROFILE_VIEW_K_ANONYMITY_THRESHOLD } from './profile-view.constants';
 import { amsterdamDateOnlyDaysAgo, toDateOnlyString } from './zoned-date';
 
 // ============================================================================
@@ -18,7 +19,7 @@ import { amsterdamDateOnlyDaysAgo, toDateOnlyString } from './zoned-date';
 //   - no raw view rows or viewer keys ever leave this service.
 // ============================================================================
 
-export const VIEW_COUNT_THRESHOLD = 5;
+export const VIEW_COUNT_THRESHOLD = PROFILE_VIEW_K_ANONYMITY_THRESHOLD;
 
 export type WorkerStatsGatedReason =
   | 'BELOW_THRESHOLD'

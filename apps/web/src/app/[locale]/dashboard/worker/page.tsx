@@ -70,7 +70,8 @@ export default function WorkerDashboard() {
     workersApi
       .getMyStats(statsRange)
       .then((res) => {
-        if (!cancelled) setStats(res.data);
+        // Guard against a late response for a range the user already left.
+        if (!cancelled && res.data.range === `${statsRange}d`) setStats(res.data);
       })
       .catch(() => {
         if (!cancelled) setStats(null);

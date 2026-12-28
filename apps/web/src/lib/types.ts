@@ -15,6 +15,8 @@ export interface User {
   lastName?: string;
   /** i18n: persisted UI/email locale (en/nl). Drives server-side email rendering. */
   preferredLocale?: string;
+  /** Retention digest cadence preference. */
+  digestFrequency?: 'AUTO' | 'WEEKLY' | 'MONTHLY' | 'OFF';
 }
 
 export interface AuthTokens {

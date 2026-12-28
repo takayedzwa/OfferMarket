@@ -59,8 +59,10 @@ cp .env.example .env                          # root: compose vars + secrets
 # generate strong secrets
 openssl rand -hex 32  # → JWT_SECRET
 openssl rand -hex 32  # → JWT_REFRESH_SECRET
+openssl rand -hex 32  # → PROFILE_VIEW_PEPPER
+openssl rand -hex 32  # → EMAIL_PREFERENCES_SECRET
 head -c 32 /dev/urandom | base64 | head -c 32  # → ENCRYPTION_KEY (32 chars)
-# fill JWT_SECRET / JWT_REFRESH_SECRET / ENCRYPTION_KEY / POSTGRES_* in .env
+# fill JWT_SECRET / JWT_REFRESH_SECRET / PROFILE_VIEW_PEPPER / EMAIL_PREFERENCES_SECRET / ENCRYPTION_KEY / POSTGRES_* in .env
 
 cp apps/api/.env.example apps/api/.env        # SaaS keys (S3, SES, Stripe, Twilio, KVK, Sentry, PostHog)
 # fill the third-party keys you actually use
@@ -112,6 +114,7 @@ flyctl secrets set DATABASE_URL="postgresql://..." \
   REDIS_URL="rediss://..." \
   FRONTEND_URL="https://offermarket.nl" \
   JWT_SECRET="..." JWT_REFRESH_SECRET="..." ENCRYPTION_KEY="..." \
+  PROFILE_VIEW_PEPPER="..." EMAIL_PREFERENCES_SECRET="..." \
   AWS_REGION="eu-west-1" AWS_ACCESS_KEY_ID="..." AWS_SECRET_ACCESS_KEY="..." \
   AWS_S3_BUCKET="offermarket-documents" SES_FROM_EMAIL="noreply@offermarket.nl" \
   STRIPE_SECRET_KEY="..." STRIPE_WEBHOOK_SECRET="..." STRIPE_PRICE_ID_INTRODUCTION="..." \
@@ -152,6 +155,7 @@ Point Stripe's webhook endpoint at `https://api.offermarket.nl/api/v1/payments/w
 | `DATABASE_URL` | Fly secret (prod) / compose `environment` (local) | Neon pooled string in prod |
 | `REDIS_URL` | Fly secret (prod) / compose `environment` (local) | Upstash `rediss://` in prod |
 | `JWT_SECRET`, `JWT_REFRESH_SECRET`, `ENCRYPTION_KEY` | Fly secret + root `.env` | Generate strong values; never commit |
+| `PROFILE_VIEW_PEPPER`, `EMAIL_PREFERENCES_SECRET` | Fly secret + root `.env` | Required for profile-view stats / email links; keep stable |
 | `FRONTEND_URL` | Fly secret + root `.env` | Drives API CORS |
 | SaaS keys (S3/SES/Stripe/Twilio/KVK/Sentry/PostHog) | Fly secrets + `apps/api/.env` | See `apps/api/.env.example` |
 
@@ -198,7 +202,7 @@ Point Stripe's webhook endpoint at `https://api.offermarket.nl/api/v1/payments/w
 - [ ] Vercel build green, preview deploy reviewed
 - [ ] Neon automated backups + PITR enabled
 - [ ] Stripe webhook signing secret set and verified
-- [ ] `JWT_SECRET` / `JWT_REFRESH_SECRET` / `ENCRYPTION_KEY` generated (not `change-this-in-production`)
+- [ ] `JWT_SECRET` / `JWT_REFRESH_SECRET` / `ENCRYPTION_KEY` / `PROFILE_VIEW_PEPPER` / `EMAIL_PREFERENCES_SECRET` generated (not `change-this-in-production`)
 - [ ] `prisma migrate deploy` runs in release step (Fly) / on boot (compose)
 - [ ] DNS + TLS: `offermarket.nl` (Vercel), `api.offermarket.nl` (Fly certs)
 - [ ] Sentry DSN + PostHog keys set for prod

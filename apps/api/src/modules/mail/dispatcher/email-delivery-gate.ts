@@ -157,6 +157,26 @@ export class EmailDeliveryGate {
         : { ok: false, reason: 'no_consent' };
     }
 
+    if (category === 'lifecycle') {
+      // The profile-tips nudge requires an explicit RETENTION_DIGEST opt-in,
+      // and the email must still respect a withdrawal of service-notification
+      // emails. Both conditions are required by the split-consent design.
+      const nudgeConsent = await this.latestConsent(userId, 'RETENTION_DIGEST');
+      if (nudgeConsent?.status !== ConsentStatus.GIVEN) {
+        return { ok: false, reason: 'no_consent' };
+      }
+
+      const notificationConsent = await this.latestConsent(userId, 'EMAIL_NOTIFICATIONS');
+      if (
+        notificationConsent &&
+        CONSENT_WITHDRAWN_STATUSES.has(notificationConsent.status)
+      ) {
+        return { ok: false, reason: 'no_consent' };
+      }
+
+      return { ok: true };
+    }
+
     // notification category — opt-out default (ON unless explicitly withdrawn).
     const consent = await this.latestConsent(userId, 'EMAIL_NOTIFICATIONS');
     if (consent && CONSENT_WITHDRAWN_STATUSES.has(consent.status)) {
@@ -166,7 +186,10 @@ export class EmailDeliveryGate {
   }
 
   /** Fetch the most recent consent row of a given type for a user (or null). */
-  private async latestConsent(userId: string, type: 'EMAIL_NOTIFICATIONS' | 'MARKETING') {
+  private async latestConsent(
+    userId: string,
+    type: 'EMAIL_NOTIFICATIONS' | 'MARKETING' | 'RETENTION_DIGEST',
+  ) {
     return this.prisma.consent.findFirst({
       where: { userId, consentType: type },
       orderBy: { createdAt: 'desc' },

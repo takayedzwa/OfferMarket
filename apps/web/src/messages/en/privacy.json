@@ -378,6 +378,10 @@
         "label": "Email Notifications",
         "description": "Service-related emails about offers and messages"
       },
+      "RETENTION_DIGEST": {
+        "label": "Profile Tips",
+        "description": "Personalised tips to improve your profile, included in the weekly or monthly summary"
+      },
       "PROFILE_VISIBLE": {
         "label": "Profile Visibility",
         "description": "Allow employers to discover your anonymous profile"

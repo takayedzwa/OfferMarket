@@ -51,6 +51,23 @@ export default function PostHogProvider({ children }: { children: React.ReactNod
         opt_out_capturing_by_default: false,
         capture_pageview: true,
         disable_session_recording: false,
+        // Privacy: never send an email-preferences token to analytics. The
+        // token is a credential; redact it from the captured URL.
+        before_send: (event: any) => {
+          const url = event?.properties?.$current_url;
+          if (typeof url === 'string') {
+            try {
+              const parsed = new URL(url);
+              if (parsed.searchParams.has('token')) {
+                parsed.searchParams.set('token', 'redacted');
+                event.properties.$current_url = parsed.toString();
+              }
+            } catch {
+              // Ignore malformed URLs.
+            }
+          }
+          return event;
+        },
       });
       posthog.capture('$pageview');
       posthogRef.current = posthog;

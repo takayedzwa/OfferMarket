@@ -1006,9 +1006,11 @@ export class WorkersService {
   // BLOCK COMPANY (Worker Privacy Control)
   // ============================================================================
 
-  async blockCompany(workerId: string, employerId: string, reason?: string) {
+  async blockCompany(userId: string, employerId: string, reason?: string) {
+    // The controller passes the authenticated USER id; the worker row has its
+    // own uuid. Resolve it once and use worker.id for every FK operation.
     const worker = await this.prisma.worker.findUnique({
-      where: { id: workerId }
+      where: { userId }
     });
 
     if (!worker) {
@@ -1026,12 +1028,12 @@ export class WorkersService {
     const block = await this.prisma.blockedCompany.upsert({
       where: {
         workerId_employerId: {
-          workerId,
+          workerId: worker.id,
           employerId
         }
       },
       create: {
-        workerId,
+        workerId: worker.id,
         employerId,
         reason
       },
@@ -1041,25 +1043,35 @@ export class WorkersService {
     });
 
     // Privacy: a blocked employer's historical views must not remain visible.
-    await this.profileViews.deleteForEmployer(workerId, employerId);
+    await this.profileViews.deleteForEmployer(worker.id, employerId);
 
     return block;
   }
 
-  async unblockCompany(workerId: string, employerId: string) {
+  async unblockCompany(userId: string, employerId: string) {
+    const worker = await this.prisma.worker.findUnique({ where: { userId } });
+    if (!worker) {
+      throw new NotFoundException('Worker not found');
+    }
+
     return this.prisma.blockedCompany.delete({
       where: {
         workerId_employerId: {
-          workerId,
+          workerId: worker.id,
           employerId
         }
       }
     });
   }
 
-  async getBlockedCompanies(workerId: string) {
+  async getBlockedCompanies(userId: string) {
+    const worker = await this.prisma.worker.findUnique({ where: { userId } });
+    if (!worker) {
+      throw new NotFoundException('Worker not found');
+    }
+
     return this.prisma.blockedCompany.findMany({
-      where: { workerId },
+      where: { workerId: worker.id },
       include: {
         employer: {
           select: {

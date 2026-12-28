@@ -17,6 +17,8 @@ import { EmailCategory, EmailMessage, EmailType, normalizeEmail } from './email-
 export interface RenderedEmail {
   subject: string;
   text: string;
+  /** Optional pre-built HTML body. When absent, `textToHtml` wraps `text`. */
+  html?: string;
 }
 
 /**
@@ -86,11 +88,14 @@ export function buildEmailMessage(
     toName?: string;
     subject: string;
     text: string;
+    /** Optional pre-built HTML body (digests); falls back to `textToHtml(text)`. */
+    html?: string;
     emailType: EmailType;
     category: EmailCategory;
     locale?: string | null;
     tags?: string[];
     metadata?: Record<string, string>;
+    headers?: Record<string, string>;
   },
   config: EmailSenderConfig,
 ): EmailMessage {
@@ -101,13 +106,14 @@ export function buildEmailMessage(
     fromName: config.fromName,
     replyTo: config.replyTo,
     subject: args.subject,
-    html: textToHtml(args.text),
+    html: args.html ?? textToHtml(args.text),
     text: args.text,
     category: args.category,
     emailType: args.emailType,
     locale: resolveEmailLocale(args.locale),
     tags: args.tags ?? [args.emailType],
     metadata: args.metadata,
+    headers: args.headers,
   };
 }
 

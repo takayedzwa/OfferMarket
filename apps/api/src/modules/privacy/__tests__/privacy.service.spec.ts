@@ -764,6 +764,31 @@ describe('PrivacyService', () => {
       expect(result.exportedAt).toBeDefined();
     });
 
+    it('gates profile view stats for SELECTED_COMPANIES in the export', async () => {
+      prisma.user.findUnique.mockResolvedValue({ id: 'user-1' });
+      prisma.worker.findUnique.mockResolvedValue({
+        id: 'worker-1',
+        profileVisibility: 'SELECTED_COMPANIES',
+      });
+      prisma.employer.findUnique.mockResolvedValue(null);
+      prisma.consent.findMany.mockResolvedValue([]);
+      prisma.dataSubjectRequest.findMany.mockResolvedValue([]);
+      prisma.offer.findMany.mockResolvedValue([]);
+      prisma.conversation.findMany.mockResolvedValue([]);
+      prisma.rating.findMany.mockResolvedValue([]);
+      prisma.notification.findMany.mockResolvedValue([]);
+      prisma.auditLog.findMany.mockResolvedValue([]);
+      prisma.userGdprFlags.findUnique.mockResolvedValue(null);
+
+      const result = await service.gatherAllUserData('user-1');
+
+      expect(result.profileViewStats).toEqual({
+        uniqueEmployersLast90Days: null,
+        gatedReason: 'SELECTED_COMPANIES',
+      });
+      expect(prisma.profileViewDaily.findMany).not.toHaveBeenCalled();
+    });
+
     it('should throw NotFoundException for missing user', async () => {
       prisma.user.findUnique.mockResolvedValue(null);
 

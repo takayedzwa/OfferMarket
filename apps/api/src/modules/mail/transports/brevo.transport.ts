@@ -49,6 +49,7 @@ export class BrevoTransport implements EmailTransport {
         htmlContent: msg.html,
         textContent: msg.text,
         tags: msg.tags,
+        headers: msg.headers,
       };
       const res = await this.client.transactionalEmails.sendTransacEmail(request);
       const providerMessageId = res.messageId ?? res.messageIds?.[0] ?? '';

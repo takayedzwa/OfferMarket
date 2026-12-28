@@ -59,6 +59,14 @@
     "title": "Een geblokkeerd bedrijf is gedeblokkeerd",
     "body": "Support heeft een bedrijfsblokkade op je account opgeheven. Je kunt weer met die werkgever communiceren."
   },
+  "retention_weekly_digest": {
+    "title": "Je week op OfferMarket",
+    "body": "Je profielsamenvatting staat klaar."
+  },
+  "retention_monthly_digest": {
+    "title": "Je maand op OfferMarket",
+    "body": "Je profielsamenvatting staat klaar."
+  },
   "ui": {
     "title": "Meldingen",
     "markAllRead": "Alles als gelezen markeren",

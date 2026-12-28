@@ -18,6 +18,10 @@ class MockPrismaService {
   };
   blockedCompany = {
     findFirst: jest.fn(),
+    upsert: jest.fn(),
+  };
+  employer = {
+    findUnique: jest.fn(),
   };
   visibleCompany = {
     findUnique: jest.fn(),
@@ -575,6 +579,34 @@ describe('WorkersService', () => {
         'Profile not found',
       );
       expect(profileViews.record).not.toHaveBeenCalled();
+    });
+  });
+
+  // ============================================================================
+  // BLOCK COMPANY — USER ID → WORKER ID RESOLUTION
+  // ============================================================================
+
+  describe('blockCompany', () => {
+    it('resolves the worker by userId and uses worker.id for the block and view deletion', async () => {
+      prisma.worker.findUnique.mockResolvedValue({ id: 'worker-1', userId: 'user-1' });
+      prisma.employer.findUnique.mockResolvedValue({ id: 'employer-1' });
+      prisma.blockedCompany.upsert.mockResolvedValue({ id: 'block-1' });
+
+      await service.blockCompany('user-1', 'employer-1', 'reason');
+
+      expect(prisma.worker.findUnique).toHaveBeenCalledWith({ where: { userId: 'user-1' } });
+      expect(prisma.blockedCompany.upsert).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: {
+            workerId_employerId: { workerId: 'worker-1', employerId: 'employer-1' },
+          },
+          create: expect.objectContaining({
+            workerId: 'worker-1',
+            employerId: 'employer-1',
+          }),
+        }),
+      );
+      expect(profileViews.deleteForEmployer).toHaveBeenCalledWith('worker-1', 'employer-1');
     });
   });
 });

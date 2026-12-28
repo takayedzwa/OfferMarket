@@ -1,0 +1,37 @@
+{
+  "title": "Email preferences",
+  "subtitle": "Choose how often OfferMarket emails you about your profile.",
+  "for": "Preferences for {email}",
+  "loading": "Loading your preferences...",
+  "invalidToken": "This link is invalid or has expired. Log in to manage your email preferences.",
+  "saveError": "We could not save your preferences. Please try again.",
+  "login": "Log in",
+  "digestTitle": "Profile summary",
+  "digestDescription": "A short email with your profile views and offers.",
+  "frequency": {
+    "AUTO": {
+      "label": "Automatic",
+      "description": "Weekly when there is activity, monthly otherwise."
+    },
+    "WEEKLY": {
+      "label": "Weekly",
+      "description": "Every week."
+    },
+    "MONTHLY": {
+      "label": "Monthly",
+      "description": "Once a month."
+    },
+    "OFF": {
+      "label": "Off",
+      "description": "Do not send the summary."
+    }
+  },
+  "nudgeTitle": "Profile tips",
+  "nudgeDescription": "Include personalised suggestions to improve your profile. This is optional.",
+  "save": "Save preferences",
+  "saving": "Saving...",
+  "saved": "Your preferences have been saved.",
+  "stop": "Stop these emails",
+  "stopped": "You will no longer receive profile summary emails.",
+  "privacy": "Manage all privacy settings"
+}

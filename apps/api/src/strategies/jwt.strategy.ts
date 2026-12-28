@@ -16,6 +16,14 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
   }
 
   async validate(payload: any) {
+    // A token minted for a non-access audience (e.g. an email-preferences link)
+    // must never authenticate an API session — even if it happens to be signed
+    // with the access-token secret. Access tokens historically have no `aud`;
+    // that remains valid.
+    if (payload.aud && payload.aud !== 'access') {
+      throw new UnauthorizedException('Invalid token audience');
+    }
+
     // Check if this token has been blacklisted (e.g. user logged out)
     if (payload.jti) {
       const blacklisted = await this.prisma.blacklistedToken.findUnique({
