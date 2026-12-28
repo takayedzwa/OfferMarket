@@ -73,6 +73,7 @@ services:
       RETENTION_DIGEST_ENABLED: ${RETENTION_DIGEST_ENABLED:-false}
       RETENTION_DIGEST_DRY_RUN: ${RETENTION_DIGEST_DRY_RUN:-true}
       RETENTION_DIGEST_MAX_RECIPIENTS: ${RETENTION_DIGEST_MAX_RECIPIENTS:-0}
+      RETENTION_DIGEST_HOLDOUT_PCT: ${RETENTION_DIGEST_HOLDOUT_PCT:-0}
       # Locale-aware public origins for digest links + one-click unsubscribe.
       FRONTEND_URL_EN: ${FRONTEND_URL_EN:-https://offermarket.eu}
       FRONTEND_URL_NL: ${FRONTEND_URL_NL:-https://offermarket.nl}

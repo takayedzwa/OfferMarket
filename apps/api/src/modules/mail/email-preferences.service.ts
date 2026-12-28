@@ -1,6 +1,7 @@
 import { Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { ConsentStatus, DigestFrequency, LegalBasis } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
+import { maskEmailAddress } from './mask-email';
 
 // ============================================================================
 // EMAIL PREFERENCES SERVICE
@@ -33,14 +34,6 @@ export interface RequestMeta {
   userAgent?: string | null;
 }
 
-function maskEmail(email: string): string {
-  const [local, domain] = email.split('@');
-  if (!local || !domain) return '***';
-  const visible = local.slice(0, 1);
-  const hidden = '*'.repeat(Math.max(2, Math.min(6, local.length - 1)));
-  return `${visible}${hidden}@${domain}`;
-}
-
 @Injectable()
 export class EmailPreferencesService {
   private readonly logger = new Logger(EmailPreferencesService.name);
@@ -68,7 +61,7 @@ export class EmailPreferencesService {
     });
 
     return {
-      emailMasked: maskEmail(user.email),
+      emailMasked: maskEmailAddress(user.email),
       digestFrequency: user.digestFrequency,
       nudgeConsent: consent?.status === ConsentStatus.GIVEN,
     };

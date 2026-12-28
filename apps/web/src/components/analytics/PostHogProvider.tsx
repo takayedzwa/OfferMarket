@@ -52,21 +52,27 @@ export default function PostHogProvider({ children }: { children: React.ReactNod
         capture_pageview: true,
         disable_session_recording: false,
         // Privacy: never send an email-preferences token to analytics. The
-        // token is a credential; redact it from every URL-bearing property.
+        // token is a credential; redact it from any URL-bearing string property
+        // (current/entry/referrer URLs, session metadata, nested properties).
         before_send: (event: any) => {
-          for (const key of ['$current_url', '$referrer', '$initial_referrer']) {
-            const value = event?.properties?.[key];
-            if (typeof value !== 'string') continue;
-            try {
-              const parsed = new URL(value, 'https://offermarket.eu');
-              if (parsed.searchParams.has('token')) {
-                parsed.searchParams.set('token', 'redacted');
-                event.properties[key] = parsed.toString();
-              }
-            } catch {
-              // Ignore malformed URLs.
+          const redact = (value: any, depth = 0): any => {
+            if (depth > 4 || value === null || value === undefined) return value;
+            if (typeof value === 'string') {
+              return value.replace(/([#?&]token=)[^&#]*/gi, '$1redacted');
             }
-          }
+            if (Array.isArray(value)) {
+              return value.map((item) => redact(item, depth + 1));
+            }
+            if (typeof value === 'object') {
+              const copy: Record<string, any> = {};
+              for (const [key, nested] of Object.entries(value)) {
+                copy[key] = redact(nested, depth + 1);
+              }
+              return copy;
+            }
+            return value;
+          };
+          event.properties = redact(event.properties);
           return event;
         },
       });

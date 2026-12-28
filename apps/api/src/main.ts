@@ -10,6 +10,14 @@ import { Reflector } from '@nestjs/core';
 async function bootstrap() {
   const app = await NestFactory.create(AppModule);
 
+  // Fly terminates TLS one hop in front of the API. Trust exactly that hop so
+  // the throttler and consent audit see the client IP instead of the proxy's.
+  // Do NOT trust arbitrary X-Forwarded-For hops (header spoofing).
+  app
+    .getHttpAdapter()
+    .getInstance()
+    .set('trust proxy', Number(process.env.TRUST_PROXY_HOPS ?? 1));
+
   // Enable CORS for frontend (and Socket.IO WebSocket). FRONTEND_URL is a
   // comma-separated allowlist; the defaults cover the dev i18n subdomain routing
   // (see apps/web/src/i18n/routing.ts — en=offermarket.localhost, nl=offermarket-nl.localhost).

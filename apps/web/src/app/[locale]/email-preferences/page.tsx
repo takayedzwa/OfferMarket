@@ -27,14 +27,24 @@ export default function EmailPreferencesPage() {
   const [error, setError] = useState<string | null>(null);
 
   // Read the token from the URL in an effect (not useSearchParams) so Next.js
-  // does not require a Suspense boundary for this public page.
+  // does not require a Suspense boundary for this public page. New links put
+  // the token in the fragment (never sent to servers); the query fallback keeps
+  // older emails working. Strip it from the address bar/history afterwards.
   useEffect(() => {
-    const value = new URLSearchParams(window.location.search).get("token");
+    const fragment = window.location.hash.startsWith('#')
+      ? window.location.hash.slice(1)
+      : window.location.hash;
+    const value =
+      new URLSearchParams(fragment).get("token") ||
+      new URLSearchParams(window.location.search).get("token");
+
     if (!value) {
       setError(t("invalidToken"));
       setLoading(false);
       return;
     }
+
+    window.history.replaceState(null, "", window.location.pathname);
 
     setToken(value);
     emailPreferencesApi

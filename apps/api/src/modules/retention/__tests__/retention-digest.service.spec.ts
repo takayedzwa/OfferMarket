@@ -1,3 +1,4 @@
+import { digestCohortBucket } from '../digest-cohort';
 import { RetentionDigestService } from '../retention-digest.service';
 
 const NOW = new Date('2026-12-28T08:00:00Z');
@@ -46,11 +47,14 @@ describe('RetentionDigestService', () => {
   let notifications: { createRetentionDigest: jest.Mock };
   let service: RetentionDigestService;
 
-  const setConfig = (overrides: Partial<Record<'enabled' | 'dryRun' | 'maxRecipients', unknown>> = {}) =>
+  const setConfig = (
+    overrides: Partial<Record<'enabled' | 'dryRun' | 'maxRecipients' | 'holdoutPct', unknown>> = {},
+  ) =>
     config.load.mockResolvedValue({
       enabled: true,
       dryRun: false,
       maxRecipients: 0,
+      holdoutPct: 0,
       ...overrides,
     });
 
@@ -70,7 +74,14 @@ describe('RetentionDigestService', () => {
         update: jest.fn().mockResolvedValue({}),
       },
     };
-    config = { load: jest.fn().mockResolvedValue({ enabled: true, dryRun: false, maxRecipients: 0 }) };
+    config = {
+      load: jest.fn().mockResolvedValue({
+        enabled: true,
+        dryRun: false,
+        maxRecipients: 0,
+        holdoutPct: 0,
+      }),
+    };
     statsService = { getDigestStats: jest.fn().mockResolvedValue(stats) };
     notifications = {
       createRetentionDigest: jest.fn().mockResolvedValue({ id: 'notif-1' }),
@@ -90,6 +101,26 @@ describe('RetentionDigestService', () => {
     expect(result.enabled).toBe(false);
     expect(prisma.user.findMany).not.toHaveBeenCalled();
     expect(prisma.digestRun.create).not.toHaveBeenCalled();
+  });
+
+  it('cannot force a live run while the configured dry-run is on', async () => {
+    setConfig({ dryRun: true });
+
+    const result = await service.runWeekly(NOW, { dryRun: false });
+
+    expect(result.dryRun).toBe(true);
+    expect(prisma.digestSend.create).not.toHaveBeenCalled();
+    expect(notifications.createRetentionDigest).not.toHaveBeenCalled();
+  });
+
+  it('records the admin actor on a manual run', async () => {
+    await service.runWeekly(NOW, { triggeredBy: 'admin-1' });
+
+    expect(prisma.digestRun.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({ triggeredBy: 'admin-1' }),
+      }),
+    );
   });
 
   it('dry-run computes eligibility and writes nothing', async () => {
@@ -192,6 +223,32 @@ describe('RetentionDigestService', () => {
     expect(prisma.digestSend.create).toHaveBeenCalledTimes(1);
   });
 
+  it('samples canary recipients by hash instead of taking the oldest accounts', async () => {
+    setConfig({ maxRecipients: 2 });
+    prisma.user.findMany.mockResolvedValue([
+      candidate({ id: 'user-1' }),
+      candidate({ id: 'user-2' }),
+      candidate({ id: 'user-3' }),
+      candidate({ id: 'user-4' }),
+    ]);
+
+    const result = await service.runWeekly(NOW);
+
+    const selected = prisma.digestSend.create.mock.calls
+      .map(([arg]: any[]) => arg.data.userId)
+      .filter(Boolean);
+    const expected = ['user-1', 'user-2', 'user-3', 'user-4']
+      .sort(
+        (a, b) =>
+          digestCohortBucket(a) - digestCohortBucket(b) || a.localeCompare(b),
+      )
+      .slice(0, 2);
+
+    expect(new Set(selected)).toEqual(new Set(expected));
+    expect(result.sent).toBe(2);
+    expect(result.skipped['max-recipients']).toBe(2);
+  });
+
   it('skips a weekly digest with no activity', async () => {
     statsService.getDigestStats.mockResolvedValue({ ...stats, hasActivity: false });
     const result = await service.runWeekly(NOW);
@@ -207,6 +264,34 @@ describe('RetentionDigestService', () => {
 
     expect(result.skipped['monthly-after-weekly']).toBe(1);
     expect(result.sent).toBe(0);
+    // A weekly holdout row counts as recent weekly exposure too, so the
+    // monthly treated and holdout cohorts stay comparable.
+    expect(prisma.digestSend.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({
+          digestType: 'weekly',
+          OR: expect.arrayContaining([
+            expect.objectContaining({ status: 'sent' }),
+            expect.objectContaining({ status: 'holdout' }),
+          ]),
+        }),
+      }),
+    );
+  });
+
+  it('upgrades a holdout row to a real claim when the holdout percentage drops', async () => {
+    prisma.digestSend.findUnique.mockResolvedValue({ id: 'claim-1', status: 'holdout' });
+
+    const result = await service.runWeekly(NOW);
+
+    expect(prisma.digestSend.update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { id: 'claim-1' },
+        data: expect.objectContaining({ status: 'claimed' }),
+      }),
+    );
+    expect(result.sent).toBe(1);
+    expect(notifications.createRetentionDigest).toHaveBeenCalled();
   });
 
   it('marks a claim skipped when the notification layer declines to enqueue', async () => {
@@ -237,5 +322,34 @@ describe('RetentionDigestService', () => {
         data: expect.objectContaining({ nudgeSent: false }),
       }),
     );
+  });
+
+  it('records holdout users without sending', async () => {
+    setConfig({ holdoutPct: 100 });
+    const result = await service.runWeekly(NOW);
+
+    expect(result.holdout).toBe(1);
+    expect(result.sent).toBe(0);
+    expect(result.wouldSend).toBe(0);
+    expect(prisma.digestSend.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          status: 'holdout',
+          reason: 'holdout',
+          nudgeSent: false,
+        }),
+      }),
+    );
+    expect(notifications.createRetentionDigest).not.toHaveBeenCalled();
+  });
+
+  it('does not write holdout rows during a dry run', async () => {
+    setConfig({ dryRun: true, holdoutPct: 100 });
+    const result = await service.runWeekly(NOW);
+
+    expect(result.holdout).toBe(1);
+    expect(result.wouldSend).toBe(0);
+    expect(prisma.digestSend.create).not.toHaveBeenCalled();
+    expect(notifications.createRetentionDigest).not.toHaveBeenCalled();
   });
 });

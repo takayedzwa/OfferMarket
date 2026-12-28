@@ -3,6 +3,7 @@ import {
   Body,
   Controller,
   Get,
+  Header,
   HttpCode,
   Post,
   Query,
@@ -37,6 +38,8 @@ export class EmailPreferencesController {
 
   /** Read current preferences for the token's user. Never mutates. */
   @Get()
+  @Header('Cache-Control', 'no-store')
+  @Header('Pragma', 'no-cache')
   @Throttle({ short: { ttl: 60_000, limit: 30 } })
   async get(@Query('token') token?: string) {
     return this.preferences.getPreferences(this.requireUserId(token));
@@ -44,6 +47,7 @@ export class EmailPreferencesController {
 
   /** Update cadence and/or nudge consent. */
   @Post()
+  @Header('Cache-Control', 'no-store')
   @Throttle({ short: { ttl: 60_000, limit: 20 } })
   async update(@Body() dto: UpdateEmailPreferencesDto, @Req() req: any) {
     const userId = this.requireUserId(dto.token);
@@ -71,7 +75,9 @@ export class EmailPreferencesController {
 
   private requestMeta(req: any): RequestMeta {
     return {
-      ipAddress: req?.ip || req?.headers?.['x-forwarded-for']?.split(',')[0],
+      // Express computes req.ip from the trusted proxy hop; never read
+      // x-forwarded-for directly (client-spoofable).
+      ipAddress: req?.ip ?? null,
       userAgent: req?.headers?.['user-agent'],
     };
   }

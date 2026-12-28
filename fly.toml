@@ -23,6 +23,12 @@
 #     STRIPE_SECRET_KEY=... STRIPE_WEBHOOK_SECRET=... STRIPE_PRICE_ID_INTRODUCTION=... \
 #     TWILIO_ACCOUNT_SID=... TWILIO_AUTH_TOKEN=... TWILIO_PHONE_NUMBER=... \
 #     KVK_API_KEY=... SENTRY_DSN=... POSTHOG_API_KEY=...
+#   Email digest (Brevo): EMAIL_PROVIDER=brevo BREVO_API_KEY=... \
+#     BREVO_WEBHOOK_SECRET=... RETENTION_DIGEST_ENABLED=false \
+#     RETENTION_DIGEST_DRY_RUN=true RETENTION_DIGEST_MAX_RECIPIENTS=0 \
+#     RETENTION_DIGEST_HOLDOUT_PCT=0
+#     (the API refuses to boot in production with EMAIL_PROVIDER=brevo and no
+#      BREVO_API_KEY; an empty BREVO_WEBHOOK_SECRET rejects all webhook calls)
 
 app = "offermarket-api"
 primary_region = "ams"

@@ -273,13 +273,15 @@ model ProfileViewDaily {
 // "enqueued into Notification/EmailOutbox"; the outbox owns delivery.
 // ============================================================================
 model DigestRun {
-  id         String    @id @default(uuid())
-  digestType String // 'weekly' | 'monthly'
-  periodKey  String // e.g. '2026-W52' | '2026-11'
-  status     String    @default("running") // running | completed | failed
-  summary    Json?
-  startedAt  DateTime  @default(now())
-  finishedAt DateTime?
+  id          String    @id @default(uuid())
+  digestType  String // 'weekly' | 'monthly'
+  periodKey   String // e.g. '2026-W52' | '2026-11'
+  status      String    @default("running") // running | completed | failed
+  summary     Json?
+  // Admin user id when the run was triggered manually; null for cron.
+  triggeredBy String?
+  startedAt   DateTime  @default(now())
+  finishedAt  DateTime?
 
   @@unique([digestType, periodKey])
   @@index([digestType, startedAt])
@@ -290,7 +292,7 @@ model DigestSend {
   userId         String
   digestType     String // 'weekly' | 'monthly'
   periodKey      String
-  status         String    @default("claimed") // claimed | sent | failed | skipped
+  status         String    @default("claimed") // claimed | sent | failed | skipped | holdout
   reason         String?
   nudgeSent      Boolean   @default(false)
   stats          Json?
@@ -302,6 +304,7 @@ model DigestSend {
 
   @@unique([userId, digestType, periodKey])
   @@index([userId])
+  @@index([digestType, periodKey])
   @@index([digestType, createdAt])
   @@index([digestType, sentAt])
 }

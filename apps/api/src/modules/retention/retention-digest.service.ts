@@ -9,6 +9,7 @@ import {
   DigestCadence,
   evaluateDigestEligibility,
 } from './digest-eligibility';
+import { digestCohortBucket, isHoldout } from './digest-cohort';
 import {
   DigestPeriod,
   resolveMonthlyPeriod,
@@ -42,13 +43,19 @@ export interface DigestRunSummary {
   eligible: number;
   sent: number;
   wouldSend: number;
+  holdout: number;
   failed: number;
   skipped: Record<string, number>;
 }
 
 export interface DigestRunOptions {
-  /** Admin can force a dry-run even while the engine is disabled. */
+  /**
+   * Admin can force a dry-run even while the engine is disabled. It can never
+   * force a live send while the configured dry-run is on.
+   */
   dryRun?: boolean;
+  /** Admin user id, persisted on DigestRun for attribution. */
+  triggeredBy?: string;
 }
 
 interface Candidate {
@@ -104,6 +111,7 @@ function emptySummary(
     eligible: 0,
     sent: 0,
     wouldSend: 0,
+    holdout: 0,
     failed: 0,
     skipped: {},
   };
@@ -167,9 +175,12 @@ export class RetentionDigestService {
     options?: DigestRunOptions,
   ): Promise<DigestRunSummary> {
     const configured = await this.config.load();
-    const dryRun = options?.dryRun ?? configured.dryRun;
+    // A manual call can only ADD safety (force a dry-run). It can never turn a
+    // configured dry-run into a live send — that requires changing the config.
+    const requestedDryRun = options?.dryRun === true;
+    const dryRun = requestedDryRun ? true : configured.dryRun;
     // A forced dry-run is allowed while disabled; a real run is not.
-    const enabled = options?.dryRun === true ? true : configured.enabled;
+    const enabled = requestedDryRun ? true : configured.enabled;
     const config: RetentionDigestConfig = { ...configured, enabled, dryRun };
     const summary = emptySummary(cadence, period.periodKey, config);
 
@@ -187,7 +198,7 @@ export class RetentionDigestService {
       return result;
     }
 
-    const run = await this.acquireRun(cadence, period.periodKey);
+    const run = await this.acquireRun(cadence, period.periodKey, options?.triggeredBy);
     if (!run) {
       this.logger.log(`Retention digest already ran — ${cadence} ${period.periodKey}`);
       return summary;
@@ -231,7 +242,7 @@ export class RetentionDigestService {
 
     const weeklySent =
       cadence === 'monthly'
-        ? await this.loadWeeklySentWithin30Days(
+        ? await this.loadRecentWeeklyWithin30Days(
             candidates.map((c) => c.id),
             now,
           )
@@ -293,11 +304,36 @@ export class RetentionDigestService {
 
     summary.eligible = eligible.length;
 
-    const capped =
-      config.maxRecipients > 0 ? eligible.slice(0, config.maxRecipients) : eligible;
-    if (capped.length < eligible.length) {
+    // Deterministic holdout: record the row for comparison but send nothing.
+    const treated: typeof eligible = [];
+    const holdout: typeof eligible = [];
+    for (const item of eligible) {
+      if (isHoldout(item.candidate.id, config.holdoutPct)) holdout.push(item);
+      else treated.push(item);
+    }
+
+    if (config.dryRun) {
+      summary.holdout = holdout.length;
+    } else {
+      for (const { candidate, stats, includeNudge } of holdout) {
+        const snapshot = this.buildSnapshot(cadence, period, stats, includeNudge);
+        await this.recordHoldout(candidate, cadence, period, snapshot, summary);
+      }
+    }
+
+    // Canary cap: take a deterministic hash sample of treated users, not the
+    // first N candidates (which are the oldest accounts and bias the KPI).
+    let capped = treated;
+    if (config.maxRecipients > 0 && treated.length > config.maxRecipients) {
+      capped = [...treated]
+        .sort(
+          (a, b) =>
+            digestCohortBucket(a.candidate.id) - digestCohortBucket(b.candidate.id) ||
+            a.candidate.id.localeCompare(b.candidate.id),
+        )
+        .slice(0, config.maxRecipients);
       summary.skipped['max-recipients'] =
-        (summary.skipped['max-recipients'] ?? 0) + (eligible.length - capped.length);
+        (summary.skipped['max-recipients'] ?? 0) + (treated.length - capped.length);
     }
 
     for (const { candidate, stats, includeNudge } of capped) {
@@ -312,6 +348,38 @@ export class RetentionDigestService {
     }
 
     return summary;
+  }
+
+  private async recordHoldout(
+    candidate: Candidate,
+    cadence: DigestCadence,
+    period: DigestPeriod,
+    snapshot: Omit<RetentionDigestData, 'firstName'>,
+    summary: DigestRunSummary,
+  ): Promise<void> {
+    try {
+      await this.prisma.digestSend.create({
+        data: {
+          userId: candidate.id,
+          digestType: cadence,
+          periodKey: period.periodKey,
+          status: 'holdout',
+          reason: 'holdout',
+          nudgeSent: false,
+          stats: snapshot as any,
+        },
+      });
+      summary.holdout += 1;
+    } catch (err) {
+      if ((err as { code?: string }).code === 'P2002') {
+        bump(summary.skipped, 'already-claimed');
+      } else {
+        bump(summary.skipped, 'holdout-claim-failed');
+        this.logger.error(
+          `Failed to record digest holdout for ${candidate.id}: ${(err as Error).message}`,
+        );
+      }
+    }
   }
 
   private async deliver(
@@ -334,11 +402,13 @@ export class RetentionDigestService {
     });
 
     if (existing) {
-      if (existing.status !== 'failed') {
+      // `failed` claims are retryable, and a `holdout` row may need to become a
+      // real send if the holdout percentage changed before a retry.
+      if (existing.status !== 'failed' && existing.status !== 'holdout') {
         bump(summary.skipped, 'already-claimed');
         return;
       }
-      // A failed claim is retryable; re-use it instead of creating a duplicate.
+      // Re-use the row instead of creating a duplicate.
       claim = await this.prisma.digestSend.update({
         where: { id: existing.id },
         data: {
@@ -498,7 +568,7 @@ export class RetentionDigestService {
     });
   }
 
-  private async loadWeeklySentWithin30Days(
+  private async loadRecentWeeklyWithin30Days(
     userIds: string[],
     now: Date,
   ): Promise<Set<string>> {
@@ -508,8 +578,13 @@ export class RetentionDigestService {
       where: {
         userId: { in: userIds },
         digestType: 'weekly',
-        status: 'sent',
-        sentAt: { gte: new Date(now.getTime() - 30 * DAY_MS) },
+        // Count holdout rows too: the monthly cadence exclusion must apply to
+        // the treated and holdout cohorts alike, or the KPI compares different
+        // populations (holdout users would keep receiving monthly rows).
+        OR: [
+          { status: 'sent', sentAt: { gte: new Date(now.getTime() - 30 * DAY_MS) } },
+          { status: 'holdout', createdAt: { gte: new Date(now.getTime() - 30 * DAY_MS) } },
+        ],
       },
       select: { userId: true },
     });
@@ -536,6 +611,7 @@ export class RetentionDigestService {
   private async acquireRun(
     cadence: DigestCadence,
     periodKey: string,
+    triggeredBy?: string,
   ): Promise<{ id: string } | null> {
     const existing = await this.prisma.digestRun.findUnique({
       where: { digestType_periodKey: { digestType: cadence, periodKey } },
@@ -551,14 +627,24 @@ export class RetentionDigestService {
       }
       return this.prisma.digestRun.update({
         where: { id: existing.id },
-        data: { status: 'running', startedAt: new Date(), finishedAt: null },
+        data: {
+          status: 'running',
+          startedAt: new Date(),
+          finishedAt: null,
+          ...(triggeredBy ? { triggeredBy } : {}),
+        },
         select: { id: true },
       });
     }
 
     try {
       return await this.prisma.digestRun.create({
-        data: { digestType: cadence, periodKey, status: 'running' },
+        data: {
+          digestType: cadence,
+          periodKey,
+          status: 'running',
+          triggeredBy: triggeredBy ?? null,
+        },
         select: { id: true },
       });
     } catch (err) {

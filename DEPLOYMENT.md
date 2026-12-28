@@ -156,8 +156,18 @@ Point Stripe's webhook endpoint at `https://api.offermarket.nl/api/v1/payments/w
 | `REDIS_URL` | Fly secret (prod) / compose `environment` (local) | Upstash `rediss://` in prod |
 | `JWT_SECRET`, `JWT_REFRESH_SECRET`, `ENCRYPTION_KEY` | Fly secret + root `.env` | Generate strong values; never commit |
 | `PROFILE_VIEW_PEPPER`, `EMAIL_PREFERENCES_SECRET` | Fly secret + root `.env` | Required for profile-view stats / email links; keep stable |
+| `RETENTION_DIGEST_ENABLED`, `_DRY_RUN`, `_MAX_RECIPIENTS`, `_HOLDOUT_PCT` | Fly secrets + root `.env` | Digest rollout flags; AdminSettings key `retention_digest` overrides without a deploy |
 | `FRONTEND_URL` | Fly secret + root `.env` | Drives API CORS |
 | SaaS keys (S3/SES/Stripe/Twilio/KVK/Sentry/PostHog) | Fly secrets + `apps/api/.env` | See `apps/api/.env.example` |
+
+## Retention digest rollout
+
+1. Keep `RETENTION_DIGEST_ENABLED=false`, `RETENTION_DIGEST_DRY_RUN=true` until legal sign-off.
+2. Dry-run a period: `POST /api/v1/admin/retention-digest/run` with `{ "digestType": "weekly", "dryRun": true }`. Check `candidates`/`eligible`/`wouldSend`/`holdout`.
+3. Canary: enable the engine and set `RETENTION_DIGEST_MAX_RECIPIENTS` to a small treated-user cap. The cap is applied to a deterministic hash sample of treated users (not the oldest accounts), so the canary is representative.
+4. Roll out 10% → 50% → 100% via `RETENTION_DIGEST_MAX_RECIPIENTS` and `RETENTION_DIGEST_HOLDOUT_PCT` (deterministic by user id, 0–100).
+5. After each period, read `GET /api/v1/admin/retention-digest/report?digestType=weekly&periodKey=YYYY-Www`. `completion.liftPct` is treated − holdout in percentage points; at low volume treat it as directional.
+6. Pause immediately with `RETENTION_DIGEST_ENABLED=false` (or the AdminSettings `retention_digest` key) on any guardrail breach.
 
 ## Migrations
 
@@ -203,6 +213,8 @@ Point Stripe's webhook endpoint at `https://api.offermarket.nl/api/v1/payments/w
 - [ ] Neon automated backups + PITR enabled
 - [ ] Stripe webhook signing secret set and verified
 - [ ] `JWT_SECRET` / `JWT_REFRESH_SECRET` / `ENCRYPTION_KEY` / `PROFILE_VIEW_PEPPER` / `EMAIL_PREFERENCES_SECRET` generated (not `change-this-in-production`)
+- [ ] `EMAIL_PROVIDER` / `BREVO_API_KEY` / `BREVO_WEBHOOK_SECRET` set (empty webhook secret rejects all Brevo events)
+- [ ] `RETENTION_DIGEST_ENABLED=false` / `RETENTION_DIGEST_DRY_RUN=true` until legal sign-off
 - [ ] `prisma migrate deploy` runs in release step (Fly) / on boot (compose)
 - [ ] DNS + TLS: `offermarket.nl` (Vercel), `api.offermarket.nl` (Fly certs)
 - [ ] Sentry DSN + PostHog keys set for prod

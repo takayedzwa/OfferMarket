@@ -76,9 +76,11 @@ interface MinimizationContext {
 @Injectable()
 export class DataMinimizationInterceptor implements NestInterceptor {
   intercept(context: ExecutionContext, next: CallHandler): Observable<any> {
-    const request = context.switchToHttp().getRequest<Request>();
-    const userId = request.headers['x-user-id'] as string | undefined;
-    const userRole = request.headers['x-user-role'] as string | undefined;
+    const request = context.switchToHttp().getRequest<Request & { user?: { id?: string; role?: string } }>();
+    // Only the verified JWT principal may relax field stripping. Never trust
+    // client-supplied headers such as x-user-role.
+    const userId = request.user?.id;
+    const userRole = request.user?.role;
 
     const ctx: MinimizationContext = {
       userId,

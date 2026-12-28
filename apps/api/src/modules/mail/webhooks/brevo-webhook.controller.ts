@@ -17,6 +17,7 @@ import type { EmailConfig } from '../email-config';
 import { EmailDeliveryGate } from '../dispatcher/email-delivery-gate';
 import { PrismaService } from '../../../prisma/prisma.service';
 import { normalizeEmail } from '../email-message';
+import { maskEmailAddress } from '../mask-email';
 
 // ============================================================================
 // BREVO EVENT WEBHOOK — records delivery failures as EmailSuppression rows
@@ -137,7 +138,7 @@ export class BrevoWebhookController {
             // retry the whole batch. Log and acknowledge; the next provider
             // redelivery is safe (updateMany/deleteMany are idempotent).
             this.logger.error(
-              `Failed to record Brevo unsubscribe for ${email}: ${(err as Error).message}`,
+              `Failed to record Brevo unsubscribe for ${maskEmailAddress(email)}: ${(err as Error).message}`,
             );
           }
         }
