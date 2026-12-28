@@ -19,7 +19,11 @@ function makeMocks() {
     countByStatus: jest.fn().mockResolvedValue(0),
   };
   const gate = { canSend: jest.fn().mockResolvedValue({ ok: true }) };
-  const prisma = { notification: { findUnique: jest.fn() } };
+  const preferencesToken = { sign: jest.fn().mockReturnValue('prefs-token') };
+  const prisma = {
+    notification: { findUnique: jest.fn() },
+    user: { findUnique: jest.fn() },
+  };
   const send = jest.fn().mockResolvedValue({ providerMessageId: 'brevo-1', status: 'sent' });
   const transport = { name: 'fake', send } as unknown as EmailTransport;
   const config: EmailConfig = {
@@ -30,7 +34,7 @@ function makeMocks() {
     brevo: { apiKey: 'k', apiBase: 'https://api.brevo.com/v3', maxRetries: 0 },
     outboxDispatcherEnabled: true,
   };
-  return { outbox, gate, prisma, transport, send, config };
+  return { outbox, gate, prisma, transport, send, config, preferencesToken };
 }
 
 function makeDispatcher(mocks: ReturnType<typeof makeMocks>) {
@@ -38,6 +42,7 @@ function makeDispatcher(mocks: ReturnType<typeof makeMocks>) {
     mocks.prisma as any,
     mocks.outbox as any,
     mocks.gate as any,
+    mocks.preferencesToken as any,
     mocks.transport,
     mocks.config,
   );
@@ -184,6 +189,166 @@ describe('EmailDispatcher', () => {
 
       expect(mocks.outbox.scheduleRetry).toHaveBeenCalledTimes(1);
       expect(mocks.outbox.markFailed).not.toHaveBeenCalled();
+    });
+
+    it('renders a retention digest as HTML with List-Unsubscribe headers', async () => {
+      mocks.outbox.claimNextBatch.mockResolvedValue([
+        row({ emailType: 'retention_digest', category: 'notification' }),
+      ]);
+      mocks.prisma.notification.findUnique.mockResolvedValue({
+        notificationType: 'retention_weekly_digest',
+        title: 'Your week on OfferMarket',
+        body: 'fallback',
+        actionUrl: '/dashboard/worker',
+        actionData: {
+          cadence: 'weekly',
+          firstName: 'Alex',
+          periodStart: '2026-12-21T00:00:00.000Z',
+          periodEnd: '2026-12-27T23:59:59.000Z',
+          uniqueViewers: 7,
+          viewersGated: false,
+          gatedReason: null,
+          offersReceived: 2,
+          offersAwaitingResponse: 1,
+          nudgeScore: 65,
+          nudgeComplete: false,
+          nudgeGaps: [],
+          includeNudge: false,
+        },
+      });
+      mocks.prisma.user.findUnique.mockResolvedValue({
+        status: 'ACTIVE',
+        digestFrequency: 'AUTO',
+        worker: { profileVisibility: 'ALL_VERIFIED', deletedAt: null },
+      });
+
+      await dispatcher.pump();
+
+      expect(mocks.preferencesToken.sign).toHaveBeenCalledWith('user-1');
+      expect(mocks.send).toHaveBeenCalledTimes(1);
+      const sent = (mocks.send.mock.calls[0] as any[])[0] as EmailMessage;
+      expect(sent.emailType).toBe('retention_digest');
+      expect(sent.subject).toBe('Your week on OfferMarket');
+      expect(sent.html).toContain('OfferMarket');
+      expect(sent.html).toContain('7 employers viewed your profile');
+      expect(sent.html).toContain('/dashboard/worker');
+      expect(sent.headers?.['List-Unsubscribe']).toContain(
+        '/email-preferences/one-click?token=prefs-token',
+      );
+      expect(sent.headers?.['List-Unsubscribe-Post']).toBe('List-Unsubscribe=One-Click');
+    });
+
+    it('blocks a queued digest after the user unsubscribes', async () => {
+      mocks.outbox.claimNextBatch.mockResolvedValue([
+        row({ emailType: 'retention_digest', category: 'notification' }),
+      ]);
+      mocks.prisma.notification.findUnique.mockResolvedValue({
+        notificationType: 'retention_weekly_digest',
+        title: 't',
+        body: 'b',
+        actionUrl: '/dashboard/worker',
+        actionData: { cadence: 'weekly', includeNudge: false, nudgeGaps: [] },
+      });
+      mocks.prisma.user.findUnique.mockResolvedValue({
+        status: 'ACTIVE',
+        digestFrequency: 'OFF',
+        worker: { profileVisibility: 'ALL_VERIFIED', deletedAt: null },
+      });
+
+      await dispatcher.pump();
+
+      expect(mocks.outbox.markFailed).toHaveBeenCalledWith('outbox-1', 'digest opted out');
+      expect(mocks.send).not.toHaveBeenCalled();
+    });
+
+    it('downgrades a lifecycle digest to stats-only when tips consent is withdrawn', async () => {
+      mocks.outbox.claimNextBatch.mockResolvedValue([
+        row({ emailType: 'retention_digest', category: 'lifecycle' }),
+      ]);
+      mocks.prisma.notification.findUnique.mockResolvedValue({
+        notificationType: 'retention_weekly_digest',
+        title: 't',
+        body: 'b',
+        actionUrl: '/dashboard/worker',
+        actionData: {
+          cadence: 'weekly',
+          firstName: 'Alex',
+          periodStart: '2026-12-21T00:00:00.000Z',
+          periodEnd: '2026-12-27T23:59:59.000Z',
+          uniqueViewers: 7,
+          viewersGated: false,
+          gatedReason: null,
+          offersReceived: 2,
+          offersAwaitingResponse: 1,
+          nudgeScore: 65,
+          nudgeComplete: false,
+          nudgeGaps: [{ code: 'skills', current: 2, target: 5 }],
+          includeNudge: true,
+        },
+      });
+      mocks.prisma.user.findUnique.mockResolvedValue({
+        status: 'ACTIVE',
+        digestFrequency: 'AUTO',
+        worker: { profileVisibility: 'ALL_VERIFIED', deletedAt: null },
+      });
+      mocks.gate.canSend
+        .mockResolvedValueOnce({ ok: false, reason: 'no_consent' })
+        .mockResolvedValueOnce({ ok: true });
+
+      await dispatcher.pump();
+
+      expect(mocks.send).toHaveBeenCalledTimes(1);
+      const sent = (mocks.send.mock.calls[0] as any[])[0] as EmailMessage;
+      expect(sent.category).toBe('notification');
+      expect(sent.text).not.toContain('Complete your profile');
+      expect(sent.text).toContain('View your dashboard');
+      expect(mocks.outbox.markFailed).not.toHaveBeenCalled();
+    });
+
+    it('blocks a queued digest for an inactive recipient', async () => {
+      mocks.outbox.claimNextBatch.mockResolvedValue([
+        row({ emailType: 'retention_digest', category: 'notification' }),
+      ]);
+      mocks.prisma.notification.findUnique.mockResolvedValue({
+        notificationType: 'retention_weekly_digest',
+        title: 't',
+        body: 'b',
+        actionUrl: '/dashboard/worker',
+        actionData: { cadence: 'weekly', includeNudge: false, nudgeGaps: [] },
+      });
+      mocks.prisma.user.findUnique.mockResolvedValue({
+        status: 'SUSPENDED',
+        digestFrequency: 'AUTO',
+        worker: { profileVisibility: 'ALL_VERIFIED', deletedAt: null },
+      });
+
+      await dispatcher.pump();
+
+      expect(mocks.outbox.markFailed).toHaveBeenCalledWith('outbox-1', 'recipient not active');
+      expect(mocks.send).not.toHaveBeenCalled();
+    });
+
+    it('blocks a queued digest with a malformed snapshot', async () => {
+      mocks.outbox.claimNextBatch.mockResolvedValue([
+        row({ emailType: 'retention_digest', category: 'notification' }),
+      ]);
+      mocks.prisma.notification.findUnique.mockResolvedValue({
+        notificationType: 'retention_weekly_digest',
+        title: 't',
+        body: 'b',
+        actionUrl: '/dashboard/worker',
+        actionData: { cadence: 'weekly' },
+      });
+      mocks.prisma.user.findUnique.mockResolvedValue({
+        status: 'ACTIVE',
+        digestFrequency: 'AUTO',
+        worker: { profileVisibility: 'ALL_VERIFIED', deletedAt: null },
+      });
+
+      await dispatcher.pump();
+
+      expect(mocks.outbox.markFailed).toHaveBeenCalledWith('outbox-1', 'invalid digest snapshot');
+      expect(mocks.send).not.toHaveBeenCalled();
     });
 
     it('schedules a retry on an unknown (non-EmailError) failure', async () => {

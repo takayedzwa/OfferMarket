@@ -26,6 +26,7 @@ import pricing from "./pricing.json";
 import landing from "./landing.json";
 import market from "./market.json";
 import guides from "./guides.json";
+import emailPreferences from "./emailPreferences.json";
 
 const messages = {
   common,
@@ -53,6 +54,7 @@ const messages = {
   landing,
   market,
   guides,
+  emailPreferences,
 };
 
 export default messages;

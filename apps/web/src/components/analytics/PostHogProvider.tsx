@@ -51,6 +51,24 @@ export default function PostHogProvider({ children }: { children: React.ReactNod
         opt_out_capturing_by_default: false,
         capture_pageview: true,
         disable_session_recording: false,
+        // Privacy: never send an email-preferences token to analytics. The
+        // token is a credential; redact it from every URL-bearing property.
+        before_send: (event: any) => {
+          for (const key of ['$current_url', '$referrer', '$initial_referrer']) {
+            const value = event?.properties?.[key];
+            if (typeof value !== 'string') continue;
+            try {
+              const parsed = new URL(value, 'https://offermarket.eu');
+              if (parsed.searchParams.has('token')) {
+                parsed.searchParams.set('token', 'redacted');
+                event.properties[key] = parsed.toString();
+              }
+            } catch {
+              // Ignore malformed URLs.
+            }
+          }
+          return event;
+        },
       });
       posthog.capture('$pageview');
       posthogRef.current = posthog;

@@ -730,7 +730,7 @@ export default function EditWorkerProfile() {
         )}
 
         {/* ===== Basic Info ===== */}
-        <div className="bg-white rounded-xl border shadow-sm overflow-hidden">
+        <div id="basic-info" className="bg-white rounded-xl border shadow-sm overflow-hidden">
           <button
             type="button"
             onClick={() => toggleSection("basicInfo")}
@@ -855,7 +855,7 @@ export default function EditWorkerProfile() {
         </div>
 
         {/* ===== Location & Mobility ===== */}
-        <div className="bg-white rounded-xl border shadow-sm overflow-hidden">
+        <div id="location" className="bg-white rounded-xl border shadow-sm overflow-hidden">
           <button
             type="button"
             onClick={() => toggleSection("location")}
@@ -991,7 +991,7 @@ export default function EditWorkerProfile() {
         </div>
 
         {/* ===== Salary & Employment ===== */}
-        <div className="bg-white rounded-xl border shadow-sm overflow-hidden">
+        <div id="salary" className="bg-white rounded-xl border shadow-sm overflow-hidden">
           <button
             type="button"
             onClick={() => toggleSection("salary")}
@@ -1133,7 +1133,7 @@ export default function EditWorkerProfile() {
         </div>
 
         {/* ===== Skills ===== */}
-        <div className="bg-white rounded-xl border shadow-sm overflow-hidden">
+        <div id="skills" className="bg-white rounded-xl border shadow-sm overflow-hidden">
           <button
             type="button"
             onClick={() => toggleSection("skills")}
@@ -1271,7 +1271,7 @@ export default function EditWorkerProfile() {
         </div>
 
         {/* ===== Certifications ===== */}
-        <div className="bg-white rounded-xl border shadow-sm overflow-hidden">
+        <div id="certifications" className="bg-white rounded-xl border shadow-sm overflow-hidden">
           <button
             type="button"
             onClick={() => toggleSection("certifications")}
@@ -1376,7 +1376,7 @@ export default function EditWorkerProfile() {
         </div>
 
         {/* ===== Languages ===== */}
-        <div className="bg-white rounded-xl border shadow-sm overflow-hidden">
+        <div id="languages" className="bg-white rounded-xl border shadow-sm overflow-hidden">
           <button
             type="button"
             onClick={() => toggleSection("languages")}
@@ -1438,7 +1438,7 @@ export default function EditWorkerProfile() {
         </div>
 
         {/* ===== Education ===== */}
-        <div className="bg-white rounded-xl border shadow-sm overflow-hidden">
+        <div id="education" className="bg-white rounded-xl border shadow-sm overflow-hidden">
           <button
             type="button"
             onClick={() => toggleSection("education")}
@@ -1507,7 +1507,7 @@ export default function EditWorkerProfile() {
         </div>
 
         {/* ===== Project Experience ===== */}
-        <div className="bg-white rounded-xl border shadow-sm overflow-hidden">
+        <div id="projects" className="bg-white rounded-xl border shadow-sm overflow-hidden">
           <button
             type="button"
             onClick={() => toggleSection("projects")}
@@ -1579,7 +1579,7 @@ export default function EditWorkerProfile() {
         </div>
 
         {/* ===== Privacy ===== */}
-        <div className="bg-white rounded-xl border shadow-sm overflow-hidden">
+        <div id="privacy" className="bg-white rounded-xl border shadow-sm overflow-hidden">
           <button
             type="button"
             onClick={() => toggleSection("privacy")}

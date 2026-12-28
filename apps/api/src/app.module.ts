@@ -23,6 +23,7 @@ import { InsightsModule } from './modules/insights/insights.module';
 import { DsaModule } from './modules/dsa/dsa.module';
 import { UploadsModule } from './modules/uploads/uploads.module';
 import { HealthModule } from './modules/health/health.module';
+import { RetentionModule } from './modules/retention/retention.module';
 import { CustomThrottlerGuard } from './guards/throttler-guard';
 import { ProcessingRestrictionGuard } from './guards/processing-restriction.guard';
 
@@ -74,6 +75,7 @@ import { ProcessingRestrictionGuard } from './guards/processing-restriction.guar
     InsightsModule,
     DsaModule,
     UploadsModule,
+    RetentionModule,
   ],
   providers: [
     // Apply rate limiting globally via custom guard (skips admin users)

@@ -59,6 +59,14 @@
     "title": "A blocked company was unblocked",
     "body": "Support removed a company block on your account. You can now interact with that employer again."
   },
+  "retention_weekly_digest": {
+    "title": "Your week on OfferMarket",
+    "body": "Your profile summary is ready."
+  },
+  "retention_monthly_digest": {
+    "title": "Your month on OfferMarket",
+    "body": "Your profile summary is ready."
+  },
   "ui": {
     "title": "Notifications",
     "markAllRead": "Mark all read",

@@ -15,6 +15,8 @@ import { SuppressionReason } from '@prisma/client';
 import { EMAIL_CONFIG_TOKEN } from '../mail.tokens';
 import type { EmailConfig } from '../email-config';
 import { EmailDeliveryGate } from '../dispatcher/email-delivery-gate';
+import { PrismaService } from '../../../prisma/prisma.service';
+import { normalizeEmail } from '../email-message';
 
 // ============================================================================
 // BREVO EVENT WEBHOOK — records delivery failures as EmailSuppression rows
@@ -33,9 +35,10 @@ import { EmailDeliveryGate } from '../dispatcher/email-delivery-gate';
 //   spam           → COMPLAINT          (Brevo "spam" = a recipient complaint)
 //   blocked        → BLOCKED
 //   invalid_email  → INVALID
-// Soft bounces, deliveries, opens, clicks, and `unsubscribed` are intentionally
-// ignored here — `unsubscribed` is a consent concern, not a suppression, and is
-// handled by the consent flows, not by this endpoint.
+//
+// `unsubscribed` is a consent concern, not a suppression: it sets the user's
+// digest frequency to OFF and deletes pending digest rows. Soft bounces,
+// deliveries, opens and clicks are ignored.
 //
 // Idempotency: EmailSuppression has @@unique([email, reason]); the gate's
 // `suppress` upserts on that key, so Brevo redelivering the same event (which it
@@ -78,6 +81,7 @@ export class BrevoWebhookController {
 
   constructor(
     private readonly gate: EmailDeliveryGate,
+    private readonly prisma: PrismaService,
     @Inject(EMAIL_CONFIG_TOKEN) config: EmailConfig,
   ) {
     this.webhookSecret = config.brevoWebhookSecret;
@@ -114,6 +118,32 @@ export class BrevoWebhookController {
     //    (the 204) without side effects so Brevo stops retrying them.
     for (const ev of events) {
       const eventName = typeof ev?.event === 'string' ? (ev.event as string) : null;
+
+      // Brevo-side unsubscribe — a consent change, not a suppression. Stop the
+      // digest immediately and remove pending digest emails for this address.
+      if (eventName === 'unsubscribed') {
+        const email = typeof ev.email === 'string' ? normalizeEmail(ev.email) : null;
+        if (email) {
+          try {
+            await this.prisma.user.updateMany({
+              where: { email: { equals: email, mode: 'insensitive' } },
+              data: { digestFrequency: 'OFF' },
+            });
+            await this.prisma.emailOutbox.deleteMany({
+              where: { toEmail: email, emailType: 'retention_digest', status: 'pending' },
+            });
+          } catch (err) {
+            // Never throw to Brevo from a single bad event — a 5xx would make it
+            // retry the whole batch. Log and acknowledge; the next provider
+            // redelivery is safe (updateMany/deleteMany are idempotent).
+            this.logger.error(
+              `Failed to record Brevo unsubscribe for ${email}: ${(err as Error).message}`,
+            );
+          }
+        }
+        continue;
+      }
+
       const reason = eventName ? EVENT_TO_REASON[eventName] : undefined;
       if (!reason) continue;
 

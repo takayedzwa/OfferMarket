@@ -15,6 +15,9 @@ import {
   BreachStatus,
 } from '@prisma/client';
 import { NotificationEventType } from '../notifications/notification.types';
+import { profileViewerKey } from '../workers/profile-view-key';
+import { PROFILE_VIEW_K_ANONYMITY_THRESHOLD } from '../workers/profile-view.constants';
+import { amsterdamDateOnlyDaysAgo } from '../workers/zoned-date';
 
 /**
  * PRIVACY SERVICE
@@ -316,6 +319,8 @@ export class PrivacyService {
       'consents',
       'audit_logs',
       'verification_documents',
+      'profile_view_stats',
+      'digest_logs',
     ];
 
     return this.prisma.dataExportRequest.create({
@@ -422,20 +427,92 @@ export class PrivacyService {
       where: { userId },
     });
 
+    // Digest history is part of the user's record: period, status and whether
+    // the nudge was included. The stored snapshot (counts) stays in the
+    // dashboard/email; this export lists the send metadata only.
+    const digestSends = await this.prisma.digestSend.findMany({
+      where: { userId },
+      orderBy: { createdAt: 'desc' },
+      select: {
+        digestType: true,
+        periodKey: true,
+        status: true,
+        nudgeSent: true,
+        sentAt: true,
+        createdAt: true,
+      },
+    });
+
+    // Profile-view data is exported as aggregate counts only — never viewer
+    // keys or identities. The employer sees how many profiles they viewed,
+    // not which workers (beyond the public ids already in their offers).
+    // The worker's count uses the same k-anonymity gating as the dashboard.
+    const viewStatsSince = amsterdamDateOnlyDaysAgo(90);
+
+    const profileViewStats = worker
+      ? await this.buildProfileViewStats(worker, viewStatsSince)
+      : null;
+
+    const employerViewActivity = employer
+      ? {
+          profilesViewedLast90Days: (
+            await this.prisma.profileViewDaily.findMany({
+              where: {
+                viewerKey: profileViewerKey(employer.id),
+                viewDate: { gte: viewStatsSince },
+              },
+              distinct: ['workerId'],
+              select: { workerId: true },
+            })
+          ).length,
+        }
+      : null;
+
     return {
       exportedAt: new Date().toISOString(),
       user,
       workerProfile: worker,
+      profileViewStats,
       employerProfile: employer,
+      employerViewActivity,
       offers,
       conversations,
       ratings,
       notifications,
+      digestSends,
       consents,
       dataSubjectRequests,
       auditLogs,
       gdprFlags,
     };
+  }
+
+  /**
+   * Build the worker's DSAR view stats using the same k-anonymity rules as the
+   * dashboard: no exact count below the threshold, and no count at all for
+   * SELECTED_COMPANIES or HIDDEN profiles.
+   */
+  private async buildProfileViewStats(
+    worker: { id: string; profileVisibility: string },
+    since: Date,
+  ): Promise<{ uniqueEmployersLast90Days: number | null; gatedReason: string | null }> {
+    if (worker.profileVisibility === 'HIDDEN') {
+      return { uniqueEmployersLast90Days: null, gatedReason: 'HIDDEN' };
+    }
+    if (worker.profileVisibility === 'SELECTED_COMPANIES') {
+      return { uniqueEmployersLast90Days: null, gatedReason: 'SELECTED_COMPANIES' };
+    }
+
+    const rows = await this.prisma.profileViewDaily.findMany({
+      where: { workerId: worker.id, viewDate: { gte: since } },
+      distinct: ['viewerKey'],
+      select: { viewerKey: true },
+    });
+
+    if (rows.length < PROFILE_VIEW_K_ANONYMITY_THRESHOLD) {
+      return { uniqueEmployersLast90Days: null, gatedReason: 'BELOW_THRESHOLD' };
+    }
+    return { uniqueEmployersLast90Days: rows.length, gatedReason: null };
   }
 
   /**
@@ -644,6 +721,8 @@ export class PrivacyService {
       'messages',
       'notifications',
       'consents',
+      'profile_view_stats',
+      'digest_logs',
     ];
 
     // Data that must be retained due to legal obligations
@@ -1314,6 +1393,8 @@ export class PrivacyService {
       { dataType: 'audit_logs', description: 'Audit logs retained for 7 years', retentionPeriodDays: 2555, legalBasis: 'Legal obligation (Article 6(1)(c))', autoDelete: false },
       { dataType: 'verification_documents', description: 'Verification documents deleted 30 days after verification', retentionPeriodDays: 30, legalBasis: 'Data minimization', autoDelete: true },
       { dataType: 'notifications', description: 'Notifications deleted after 1 year', retentionPeriodDays: 365, legalBasis: 'Legitimate interest (Article 6(1)(f))', autoDelete: true },
+      { dataType: 'profile_view_stats', description: 'Pseudonymous profile-view rows deleted after 90 days', retentionPeriodDays: 90, legalBasis: 'Legitimate interest (Article 6(1)(f))', autoDelete: true },
+      { dataType: 'digest_logs', description: 'Retention digest send/run audit rows deleted after 1 year', retentionPeriodDays: 365, legalBasis: 'Legitimate interest (Article 6(1)(f))', autoDelete: true },
       { dataType: 'suspicious_activity', description: 'Suspicious activity records retained for 2 years', retentionPeriodDays: 730, legalBasis: 'Legitimate interest (Article 6(1)(f))', autoDelete: true },
       { dataType: 'consent_records', description: 'Consent records retained for 7 years after withdrawal', retentionPeriodDays: 2555, legalBasis: 'Legal obligation (proof of consent)', autoDelete: false },
       { dataType: 'ip_addresses', description: 'IP addresses anonymized after 6 months', retentionPeriodDays: 180, legalBasis: 'Security (legitimate interest)', autoDelete: true },

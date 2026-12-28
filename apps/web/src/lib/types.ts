@@ -15,6 +15,8 @@ export interface User {
   lastName?: string;
   /** i18n: persisted UI/email locale (en/nl). Drives server-side email rendering. */
   preferredLocale?: string;
+  /** Retention digest cadence preference. */
+  digestFrequency?: 'AUTO' | 'WEEKLY' | 'MONTHLY' | 'OFF';
 }
 
 export interface AuthTokens {
@@ -126,6 +128,40 @@ export interface PublicWorkerProfile {
 // Extends Worker with badges computed field
 export interface PrivateWorkerProfile extends Worker {
   badges: string[];
+}
+
+// ============================================================================
+// WORKER PROFILE STATS (retention dashboard)
+// ============================================================================
+
+export type WorkerStatsRange = '7d' | '30d';
+
+export type WorkerStatsGatedReason =
+  | 'BELOW_THRESHOLD'
+  | 'SELECTED_COMPANIES'
+  | 'HIDDEN'
+  | 'NO_PROFILE';
+
+export interface WorkerNudgeGap {
+  code: string;
+  points: number;
+  current?: number;
+  target?: number;
+}
+
+export interface WorkerStats {
+  range: WorkerStatsRange;
+  hasProfile: boolean;
+  uniqueViewers: number | null;
+  viewersGated: boolean;
+  gatedReason: WorkerStatsGatedReason | null;
+  offersReceived: number;
+  offersAwaitingResponse: number;
+  nudgeScore: number;
+  nudgeComplete: boolean;
+  nudgeGaps: WorkerNudgeGap[];
+  profileVisibility: string | null;
+  selectedCompanyCount: number;
 }
 
 export interface PublicSkill {

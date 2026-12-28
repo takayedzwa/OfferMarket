@@ -1,0 +1,37 @@
+{
+  "title": "E-mailvoorkeuren",
+  "subtitle": "Kies hoe vaak OfferMarket je over je profiel mailt.",
+  "for": "Voorkeuren voor {email}",
+  "loading": "Je voorkeuren laden...",
+  "invalidToken": "Deze link is ongeldig of verlopen. Log in om je e-mailvoorkeuren te beheren.",
+  "saveError": "We konden je voorkeuren niet opslaan. Probeer het opnieuw.",
+  "login": "Inloggen",
+  "digestTitle": "Profielsamenvatting",
+  "digestDescription": "Een korte e-mail met je profielweergaven en aanbiedingen.",
+  "frequency": {
+    "AUTO": {
+      "label": "Automatisch",
+      "description": "Wekelijks bij activiteit, anders maandelijks."
+    },
+    "WEEKLY": {
+      "label": "Wekelijks",
+      "description": "Elke week."
+    },
+    "MONTHLY": {
+      "label": "Maandelijks",
+      "description": "Eén keer per maand."
+    },
+    "OFF": {
+      "label": "Uit",
+      "description": "Stuur de samenvatting niet."
+    }
+  },
+  "nudgeTitle": "Profieltips",
+  "nudgeDescription": "Voeg persoonlijke tips toe om je profiel te verbeteren. Dit is optioneel.",
+  "save": "Voorkeuren opslaan",
+  "saving": "Opslaan...",
+  "saved": "Je voorkeuren zijn opgeslagen.",
+  "stop": "Deze e-mails stoppen",
+  "stopped": "Je ontvangt geen profielsamenvattingen meer.",
+  "privacy": "Alle privacy-instellingen beheren"
+}

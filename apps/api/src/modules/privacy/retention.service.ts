@@ -5,6 +5,7 @@ import { PrismaService } from '../../prisma/prisma.service';
 import { StorageService } from '../storage/storage.service';
 import { BreachStatus, BreachSeverity, ConsentStatus, DeletionStatus, Prisma } from '@prisma/client';
 import { NotificationEventType } from '../notifications/notification.types';
+import { profileViewerKey } from '../workers/profile-view-key';
 
 /**
  * RETENTION SERVICE
@@ -35,6 +36,9 @@ export class RetentionService {
     this.logger.log('Starting daily data retention tasks...');
     const results = {
       notificationsDeleted: 0,
+      profileViewsPurged: 0,
+      outboxPurged: 0,
+      digestLogsPurged: 0,
       exportsPurged: 0,
       deletionsExecuted: 0,
       documentsPurged: 0,
@@ -44,6 +48,9 @@ export class RetentionService {
 
     try {
       results.notificationsDeleted = await this.purgeOldNotifications();
+      results.profileViewsPurged = await this.purgeOldProfileViews();
+      results.outboxPurged = await this.purgeOldEmailOutbox();
+      results.digestLogsPurged = await this.purgeOldDigestLogs();
       results.exportsPurged = await this.purgeExpiredExportRequests();
       results.deletionsExecuted = await this.executeScheduledDeletions();
       results.documentsPurged = await this.purgeOldVerificationDocuments();
@@ -75,6 +82,71 @@ export class RetentionService {
 
     this.logger.log(`Purged ${result.count} old notifications`);
     return result.count;
+  }
+
+  // ============================================================================
+  // PROFILE VIEW PURGE
+  // ============================================================================
+
+  /**
+   * Delete pseudonymous profile-view rows older than 90 days.
+   * 90 days covers the 30-day dashboard and the previous calendar month while
+   * bounding the employer-interest data at rest (PRD decision D4).
+   */
+  async purgeOldProfileViews(): Promise<number> {
+    const cutoff = new Date();
+    cutoff.setUTCHours(0, 0, 0, 0);
+    cutoff.setUTCDate(cutoff.getUTCDate() - 90);
+
+    const result = await this.prisma.profileViewDaily.deleteMany({
+      where: { viewDate: { lt: cutoff } },
+    });
+
+    this.logger.log(`Purged ${result.count} profile-view rows`);
+    return result.count;
+  }
+
+  // ============================================================================
+  // EMAIL OUTBOX PURGE
+  // ============================================================================
+
+  /**
+   * Delete terminal outbox rows (sent / failed / suppressed) after 90 days.
+   * Pending and sending rows are left for the dispatcher/reaper.
+   */
+  async purgeOldEmailOutbox(): Promise<number> {
+    const cutoff = new Date(Date.now() - 90 * 24 * 60 * 60 * 1000);
+
+    const result = await this.prisma.emailOutbox.deleteMany({
+      where: {
+        status: { in: ['sent', 'failed', 'suppressed'] },
+        updatedAt: { lt: cutoff },
+      },
+    });
+
+    this.logger.log(`Purged ${result.count} terminal email outbox rows`);
+    return result.count;
+  }
+
+  // ============================================================================
+  // DIGEST LOG PURGE
+  // ============================================================================
+
+  /** Delete digest send/run audit rows after 1 year. */
+  async purgeOldDigestLogs(): Promise<number> {
+    const cutoff = new Date();
+    cutoff.setFullYear(cutoff.getFullYear() - 1);
+
+    const sends = await this.prisma.digestSend.deleteMany({
+      where: { createdAt: { lt: cutoff } },
+    });
+    const runs = await this.prisma.digestRun.deleteMany({
+      where: { startedAt: { lt: cutoff } },
+    });
+
+    const total = sends.count + runs.count;
+    this.logger.log(`Purged ${total} digest log rows`);
+    return total;
   }
 
   // ============================================================================
@@ -204,6 +276,11 @@ export class RetentionService {
         await tx.blockedCompany.deleteMany({
           where: { workerId: worker.id },
         });
+
+        // 2b. Delete profile-view stats — no historical interest data survives
+        await tx.profileViewDaily.deleteMany({
+          where: { workerId: worker.id },
+        });
       }
 
       // 3. Anonymize employer profile PII if exists (keep KvK for legal obligation)
@@ -217,6 +294,11 @@ export class RetentionService {
             website: null,
             deletedAt: new Date(),
           },
+        });
+
+        // 3a. Delete the employer's pseudonymous profile-view rows
+        await tx.profileViewDaily.deleteMany({
+          where: { viewerKey: profileViewerKey(employer.id) },
         });
       }
 
@@ -258,6 +340,11 @@ export class RetentionService {
 
       // 6. Delete all notifications for the user
       await tx.notification.deleteMany({
+        where: { userId },
+      });
+
+      // 6a. Delete the user's digest history (idempotency/audit rows)
+      await tx.digestSend.deleteMany({
         where: { userId },
       });
 

@@ -144,6 +144,48 @@ describe('EmailDeliveryGate', () => {
     });
   });
 
+  describe('canSend — lifecycle category consent (opt-in required)', () => {
+    const lifecycleCtx = (): GateContext => ({
+      userId: 'u1',
+      toEmail: 'a@b.test',
+      category: 'lifecycle',
+    });
+
+    it('blocks when there is no RETENTION_DIGEST consent', async () => {
+      notSuppressed();
+      noConsent();
+      expect(await gate.canSend(lifecycleCtx())).toEqual({ ok: false, reason: 'no_consent' });
+    });
+
+    it('blocks when RETENTION_DIGEST consent is WITHDRAWN', async () => {
+      notSuppressed();
+      prisma.consent.findFirst.mockResolvedValue({ status: ConsentStatus.WITHDRAWN });
+      expect(await gate.canSend(lifecycleCtx())).toEqual({ ok: false, reason: 'no_consent' });
+    });
+
+    it('allows only when RETENTION_DIGEST consent is GIVEN', async () => {
+      notSuppressed();
+      prisma.consent.findFirst.mockResolvedValue({ status: ConsentStatus.GIVEN });
+      noFlags();
+      expect(await gate.canSend(lifecycleCtx())).toEqual({ ok: true });
+    });
+
+    it('blocks a nudge when EMAIL_NOTIFICATIONS is withdrawn even with RETENTION_DIGEST GIVEN', async () => {
+      notSuppressed();
+      prisma.consent.findFirst
+        .mockResolvedValueOnce({ status: ConsentStatus.GIVEN }) // RETENTION_DIGEST
+        .mockResolvedValueOnce({ status: ConsentStatus.WITHDRAWN }); // EMAIL_NOTIFICATIONS
+      expect(await gate.canSend(lifecycleCtx())).toEqual({ ok: false, reason: 'no_consent' });
+    });
+
+    it('hasEmailConsent mirrors the lifecycle opt-in', async () => {
+      noConsent();
+      expect(await gate.hasEmailConsent('u1', 'lifecycle')).toBe(false);
+      prisma.consent.findFirst.mockResolvedValue({ status: ConsentStatus.GIVEN });
+      expect(await gate.hasEmailConsent('u1', 'lifecycle')).toBe(true);
+    });
+  });
+
   describe('canSend — GDPR Article 18 restriction', () => {
     const notifCtx = (overrides: Partial<GateContext> = {}): GateContext => ({
       userId: 'u1',

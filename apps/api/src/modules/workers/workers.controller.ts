@@ -4,6 +4,7 @@ import { JwtAuthGuard } from '../../guards/jwt-auth.guard';
 import { RolesGuard } from '../../guards/roles.guard';
 import { Roles } from '../../common/decorators/roles.decorator';
 import { WorkersService } from './workers.service';
+import { WorkerStatsService } from './worker-stats.service';
 import { AnonymousProfilePipe } from './pipes/anonymous-profile.pipe';
 import { CreateWorkerDto, UpdateWorkerDto, BlockCompanyDto, CreateProfileSkillDto, UpdateProfileSkillDto, CreateCertificationDto, UpdateCertificationDto, CreateWorkerLanguageDto, UpdateWorkerLanguageDto, CreateEducationDto, UpdateEducationDto, CreateProjectExperienceDto, UpdateProjectExperienceDto } from './dto/worker.dto';
 import { PrismaService } from '../../prisma/prisma.service';
@@ -12,6 +13,7 @@ import { PrismaService } from '../../prisma/prisma.service';
 export class WorkersController {
   constructor(
     private readonly workersService: WorkersService,
+    private readonly workerStats: WorkerStatsService,
     private readonly prisma: PrismaService,
   ) {}
 
@@ -118,6 +120,26 @@ export class WorkersController {
     }
 
     return this.workersService.searchWorkers(searchFilters);
+  }
+
+  // ===========================================================================
+  // GET MY PROFILE STATS (Worker's aggregate profile performance)
+  // SECURITY: userId comes from the JWT, never a query/body param. The
+  // service applies k-anonymity gating before returning any count.
+  // ===========================================================================
+
+  @Get('me/stats')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('WORKER')
+  async getMyStats(
+    @Request() req: any,
+    @Query('days') days?: string,
+  ) {
+    if (days !== undefined && days !== '7' && days !== '30') {
+      throw new BadRequestException('days must be 7 or 30');
+    }
+    const parsedDays: 7 | 30 = days === '30' ? 30 : 7;
+    return this.workerStats.getStats(req.user.id, parsedDays);
   }
 
   // ===========================================================================

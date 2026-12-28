@@ -379,6 +379,10 @@
         "label": "E-mailmeldingen",
         "description": "Servicegerelateerde e-mails over aanbiedingen en berichten"
       },
+      "RETENTION_DIGEST": {
+        "label": "Profieltips",
+        "description": "Persoonlijke tips om je profiel te verbeteren, opgenomen in de wekelijkse of maandelijkse samenvatting"
+      },
       "PROFILE_VISIBLE": {
         "label": "Profielzichtbaarheid",
         "description": "Werkgevers toestaan uw anonieme profiel te ontdekken"

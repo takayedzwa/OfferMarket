@@ -185,12 +185,27 @@ export const authApi = {
   updatePreferredLocale: (preferredLocale: string) =>
     api.patch('/auth/me/preferred-locale', { preferredLocale }),
 
+  updateDigestFrequency: (digestFrequency: 'AUTO' | 'WEEKLY' | 'MONTHLY' | 'OFF') =>
+    api.patch('/auth/me/digest-frequency', { digestFrequency }),
+
   logout: () => {
     if (typeof window !== 'undefined') {
       localStorage.removeItem('accessToken');
       localStorage.removeItem('refreshToken');
     }
   },
+};
+
+// ============================================================================
+// PUBLIC EMAIL PREFERENCES API (token-authenticated, no login)
+// ============================================================================
+export const emailPreferencesApi = {
+  get: (token: string) => api.get('/email-preferences', { params: { token } }),
+  update: (payload: {
+    token: string;
+    digestFrequency?: 'AUTO' | 'WEEKLY' | 'MONTHLY' | 'OFF';
+    nudgeConsent?: boolean;
+  }) => api.post('/email-preferences', payload),
 };
 
 // ============================================================================
@@ -460,6 +475,10 @@ export const workersApi = {
   // SECURITY: userId is no longer sent as a query param. The backend extracts
   // it from the JWT token, preventing IDOR attacks.
   getMyProfile: () => api.get('/workers/me'),
+
+  // Get my aggregate profile performance (k-anonymity gated server-side)
+  getMyStats: (days: 7 | 30 = 7) =>
+    api.get('/workers/me/stats', { params: { days } }),
 
   // Create worker profile
   createProfile: (data: any) => api.post('/workers', data),

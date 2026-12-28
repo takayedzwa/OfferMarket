@@ -4,6 +4,7 @@ import { EMAIL_CONFIG_TOKEN } from '../mail.tokens';
 import type { EmailConfig } from '../email-config';
 import { EmailDeliveryGate } from '../dispatcher/email-delivery-gate';
 import { BrevoWebhookController } from '../webhooks/brevo-webhook.controller';
+import { PrismaService } from '../../../prisma/prisma.service';
 
 const SECRET = 'test-shared-secret-do-not-use-in-prod';
 
@@ -23,13 +24,19 @@ function baseConfig(overrides: Partial<EmailConfig> = {}): EmailConfig {
 describe('BrevoWebhookController', () => {
   let controller: BrevoWebhookController;
   let gate: { suppress: jest.Mock };
+  let prisma: { user: { updateMany: jest.Mock }; emailOutbox: { deleteMany: jest.Mock } };
 
   beforeEach(async () => {
     gate = { suppress: jest.fn().mockResolvedValue(undefined) };
+    prisma = {
+      user: { updateMany: jest.fn().mockResolvedValue({ count: 1 }) },
+      emailOutbox: { deleteMany: jest.fn().mockResolvedValue({ count: 0 }) },
+    };
     const module: TestingModule = await Test.createTestingModule({
       controllers: [BrevoWebhookController],
       providers: [
         { provide: EmailDeliveryGate, useValue: gate },
+        { provide: PrismaService, useValue: prisma },
         { provide: EMAIL_CONFIG_TOKEN, useValue: baseConfig() },
       ],
     }).compile();
@@ -58,6 +65,7 @@ describe('BrevoWebhookController', () => {
         controllers: [BrevoWebhookController],
         providers: [
           { provide: EmailDeliveryGate, useValue: gate },
+          { provide: PrismaService, useValue: prisma },
           { provide: EMAIL_CONFIG_TOKEN, useValue: baseConfig({ brevoWebhookSecret: undefined }) },
         ],
       }).compile();
@@ -115,6 +123,19 @@ describe('BrevoWebhookController', () => {
 
     it('acknowledges unsubscribed without recording a suppression (consent concern, not suppression)', async () => {
       await controller.handle(SECRET, req({ event: 'unsubscribed', email: 'a@b.test' }));
+      expect(gate.suppress).not.toHaveBeenCalled();
+    });
+
+    it('records unsubscribed as a digest opt-out and drops pending digest rows', async () => {
+      await controller.handle(SECRET, req({ event: 'unsubscribed', email: 'A@B.test' }));
+
+      expect(prisma.user.updateMany).toHaveBeenCalledWith({
+        where: { email: { equals: 'a@b.test', mode: 'insensitive' } },
+        data: { digestFrequency: 'OFF' },
+      });
+      expect(prisma.emailOutbox.deleteMany).toHaveBeenCalledWith({
+        where: { toEmail: 'a@b.test', emailType: 'retention_digest', status: 'pending' },
+      });
       expect(gate.suppress).not.toHaveBeenCalled();
     });
 

@@ -12,6 +12,7 @@ export type ConsentType =
   | 'EMAIL_NOTIFICATIONS'
   | 'PROFILE_VISIBLE'
   | 'MARKETING'
+  | 'RETENTION_DIGEST'
   | 'ID_VERIFICATION'
   | 'KVK_PROCESSING';
 

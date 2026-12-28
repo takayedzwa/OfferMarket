@@ -47,6 +47,11 @@ model User {
   // validation list in the PATCH endpoint + apps/web/src/i18n/routing.ts.
   preferredLocale String @default("en")
 
+  // Retention digest cadence. This is a preference, not a consent: AUTO sends
+  // weekly only when there was activity, otherwise monthly. RETENTION_DIGEST
+  // consent separately gates the profile-tips nudge block.
+  digestFrequency DigestFrequency @default(AUTO)
+
   // Referral program: this user's personal invite code (null until the user
   // first opens the referral dashboard — generated lazily via crypto.randomBytes
   // from an unambiguous alphabet and assigned under the unique constraint).
@@ -92,6 +97,7 @@ model User {
   ticketMessages         TicketMessage[]      @relation("TicketMessageSender")
   insightArticles        InsightArticle[]     @relation("InsightArticleAuthor")
   insightFollows         InsightFollow[]
+  digestSends            DigestSend[]
 
   @@index([email])
   @@index([role])
@@ -215,6 +221,7 @@ model Worker {
   languages               WorkerLanguage[]
   education               Education[]
   projectExperiences      ProjectExperience[]
+  profileViews            ProfileViewDaily[]
   region                  Region?             @relation(fields: [regionId], references: [id])
   user                    User                @relation(fields: [userId], references: [id], onDelete: Cascade)
   fraudIndicators         FraudIndicator[]    @relation("WorkerFraudIndicators")
@@ -229,6 +236,74 @@ model Worker {
   // NULL everywhere, so these indexes stay tiny).
   @@index([acquisitionCampaignId])
   @@index([acquisitionPlatform])
+}
+
+// ============================================================================
+// PROFILE VIEW DAILY — privacy-minimised employer interest signal
+// ----------------------------------------------------------------------------
+// One row per (worker, viewer, day). The viewer is a global HMAC of the
+// employer id (PROFILE_VIEW_PEPPER), never a raw employer id, IP, user-agent,
+// referrer or search filter. Rows power the worker's aggregate stats only —
+// workers never see who viewed them. The daily grain de-duplicates refreshes
+// and bot inflation; unique employers are counted with COUNT(DISTINCT
+// viewerKey). Purged by RetentionService after 90 days.
+// ============================================================================
+model ProfileViewDaily {
+  id            String   @id @default(uuid())
+  workerId      String
+  viewerKey     String
+  viewDate      DateTime @db.Date
+  firstViewedAt DateTime @default(now())
+  lastViewedAt  DateTime @default(now())
+
+  worker Worker @relation(fields: [workerId], references: [id], onDelete: Cascade)
+
+  @@unique([workerId, viewerKey, viewDate])
+  @@index([workerId, viewDate])
+  @@index([viewerKey, viewDate])
+  @@index([viewDate])
+}
+
+// ============================================================================
+// RETENTION DIGEST RUN / SEND
+// ----------------------------------------------------------------------------
+// DigestRun is the per-period cross-instance run lock + audit summary.
+// DigestSend is the per-user idempotency claim: the unique key means a retry
+// or a second instance can never enqueue the same period twice. `sent` means
+// "enqueued into Notification/EmailOutbox"; the outbox owns delivery.
+// ============================================================================
+model DigestRun {
+  id         String    @id @default(uuid())
+  digestType String // 'weekly' | 'monthly'
+  periodKey  String // e.g. '2026-W52' | '2026-11'
+  status     String    @default("running") // running | completed | failed
+  summary    Json?
+  startedAt  DateTime  @default(now())
+  finishedAt DateTime?
+
+  @@unique([digestType, periodKey])
+  @@index([digestType, startedAt])
+}
+
+model DigestSend {
+  id             String    @id @default(uuid())
+  userId         String
+  digestType     String // 'weekly' | 'monthly'
+  periodKey      String
+  status         String    @default("claimed") // claimed | sent | failed | skipped
+  reason         String?
+  nudgeSent      Boolean   @default(false)
+  stats          Json?
+  notificationId String?
+  createdAt      DateTime  @default(now())
+  sentAt         DateTime?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, digestType, periodKey])
+  @@index([userId])
+  @@index([digestType, createdAt])
+  @@index([digestType, sentAt])
 }
 
 model Skill {
@@ -1520,6 +1595,7 @@ enum ConsentType {
   EMAIL_NOTIFICATIONS
   PROFILE_VISIBLE
   MARKETING
+  RETENTION_DIGEST // Opt-in for the profile-tips nudge block in the digest
   ID_VERIFICATION
   KVK_PROCESSING
 }
@@ -1529,6 +1605,15 @@ enum ConsentStatus {
   WITHDRAWN
   EXPIRED
   REVOKED
+}
+
+// Retention digest cadence (preference, not consent). AUTO = weekly when there
+// was a profile view or offer in the last week, monthly otherwise.
+enum DigestFrequency {
+  AUTO
+  WEEKLY
+  MONTHLY
+  OFF
 }
 
 enum LegalBasis {

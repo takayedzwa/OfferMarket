@@ -5,6 +5,9 @@ import { EmailOutboxService } from './dispatcher/email-outbox.service';
 import { EmailDeliveryGate } from './dispatcher/email-delivery-gate';
 import { EmailDispatcher } from './dispatcher/email-dispatcher.service';
 import { BrevoWebhookController } from './webhooks/brevo-webhook.controller';
+import { EmailPreferencesController } from './email-preferences.controller';
+import { EmailPreferencesService } from './email-preferences.service';
+import { EmailPreferencesTokenService } from './email-preferences-token.service';
 import { EMAIL_CONFIG_TOKEN, EMAIL_TRANSPORT_TOKEN } from './mail.tokens';
 import { loadEmailConfig } from './email-config';
 import { createTransport } from './transports/transport.factory';
@@ -47,8 +50,17 @@ import { createTransport } from './transports/transport.factory';
     EmailOutboxService,
     EmailDeliveryGate,
     EmailDispatcher,
+    EmailPreferencesTokenService,
+    EmailPreferencesService,
   ],
-  controllers: [BrevoWebhookController],
-  exports: [MailService, OpsAlertService, EmailOutboxService, EmailDeliveryGate],
+  controllers: [BrevoWebhookController, EmailPreferencesController],
+  exports: [
+    MailService,
+    OpsAlertService,
+    EmailOutboxService,
+    EmailDeliveryGate,
+    EmailPreferencesTokenService,
+    EmailPreferencesService,
+  ],
 })
 export class MailModule {}
