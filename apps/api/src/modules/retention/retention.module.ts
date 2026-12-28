@@ -12,7 +12,7 @@ import { RetentionDigestAdminController } from './retention-digest-admin.control
 // ----------------------------------------------------------------------------
 // Owns the weekly/monthly digest engine. The cron is schedule-driven but safe
 // by default: disabled + dry-run until explicitly enabled through
-// RETENTION_DIGEST_ENABLED / AdminSettings `retention.digest`.
+// RETENTION_DIGEST_ENABLED / AdminSettings `retention_digest`.
 // ============================================================================
 
 @Module({

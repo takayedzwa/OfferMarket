@@ -9,11 +9,12 @@ import { PrismaService } from '../../prisma/prisma.service';
 //   dryRun        — true unless explicitly turned off
 //   maxRecipients — 0 = unlimited; >0 is the canary cap
 //
-// AdminSettings key `retention.digest` overrides the env values, giving ops a
-// no-deploy kill switch / canary bump.
+// AdminSettings key `retention_digest` overrides the env values, giving ops a
+// no-deploy kill switch / canary bump. (Snake_case because the admin settings
+// endpoint rejects dots in keys.)
 // ============================================================================
 
-export const RETENTION_DIGEST_SETTINGS_KEY = 'retention.digest';
+export const RETENTION_DIGEST_SETTINGS_KEY = 'retention_digest';
 
 export interface RetentionDigestConfig {
   enabled: boolean;

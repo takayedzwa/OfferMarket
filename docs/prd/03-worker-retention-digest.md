@@ -130,7 +130,7 @@ As an employer, my browsing must not be exposed to workers.
 
 ### US-6 — Operations can pause and audit
 
-- Given a deliverability or complaint incident, then an admin can disable all digest enqueues without a deploy via the `retention.digest` setting.
+- Given a deliverability or complaint incident, then an admin can disable all digest enqueues without a deploy via the `retention_digest` setting.
 - Given support needs to answer "why did/didn't I get this?", then the last `DigestSend` row, period, status and skip reason are retrievable.
 - Given a worker or employer exercises erasure, then their view rows are deleted and the DSAR export contains aggregate stats only (never viewer identities).
 
@@ -229,7 +229,7 @@ Throttling:
 - Nudge cap: 4 sends, then stop until completion.
 - No weekly email with zero views and zero offers; monthly handles quiet periods.
 - Send windows: Monday 09:00 and the 1st at 09:00 Europe/Amsterdam.
-- Kill switch: AdminSettings `retention.digest`; dry-run and `maxRecipients` for canary.
+- Kill switch: AdminSettings `retention_digest`; dry-run and `maxRecipients` for canary.
 
 ### 7.6 Preferences and unsubscribe
 
@@ -457,7 +457,7 @@ These are launch blockers, not follow-ups.
 ## 14. Rollout and feature flags
 
 - `RETENTION_DIGEST_ENABLED` (default false), `RETENTION_DIGEST_DRY_RUN` (default true), `RETENTION_DIGEST_MAX_RECIPIENTS` (0 = unlimited), `RETENTION_DIGEST_TIMEZONE` (Europe/Amsterdam), `PROFILE_VIEW_PEPPER`, `EMAIL_PREFERENCES_SECRET`, `FRONTEND_URL_EN`, `FRONTEND_URL_NL`.
-- AdminSettings key `retention.digest`: `{ enabled, dryRun, maxRecipients, nudgeHoldoutPct }` for a no-deploy kill switch.
+- AdminSettings key `retention_digest`: `{ enabled, dryRun, maxRecipients }` for a no-deploy kill switch.
 - Phase 1 ships with no email. Phase 2 is dark. Phase 3 canaries to internal opt-ins. Phase 4 expands to 10% → 50% → 100%.
 - Pause on any guardrail breach.
 
