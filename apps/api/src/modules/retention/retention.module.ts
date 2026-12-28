@@ -5,6 +5,7 @@ import { WorkersModule } from '../workers/workers.module';
 import { NotificationsModule } from '../notifications/notifications.module';
 import { RetentionDigestConfigService } from './retention-digest.config';
 import { RetentionDigestService } from './retention-digest.service';
+import { RetentionDigestReportService } from './retention-digest-report.service';
 import { RetentionDigestAdminController } from './retention-digest-admin.controller';
 
 // ============================================================================
@@ -22,7 +23,7 @@ import { RetentionDigestAdminController } from './retention-digest-admin.control
     WorkersModule,
     NotificationsModule,
   ],
-  providers: [RetentionDigestConfigService, RetentionDigestService],
+  providers: [RetentionDigestConfigService, RetentionDigestService, RetentionDigestReportService],
   controllers: [RetentionDigestAdminController],
   exports: [RetentionDigestService],
 })

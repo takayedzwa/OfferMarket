@@ -9,6 +9,7 @@ import {
   DigestCadence,
   evaluateDigestEligibility,
 } from './digest-eligibility';
+import { digestCohortBucket, isHoldout } from './digest-cohort';
 import {
   DigestPeriod,
   resolveMonthlyPeriod,
@@ -42,6 +43,7 @@ export interface DigestRunSummary {
   eligible: number;
   sent: number;
   wouldSend: number;
+  holdout: number;
   failed: number;
   skipped: Record<string, number>;
 }
@@ -104,6 +106,7 @@ function emptySummary(
     eligible: 0,
     sent: 0,
     wouldSend: 0,
+    holdout: 0,
     failed: 0,
     skipped: {},
   };
@@ -231,7 +234,7 @@ export class RetentionDigestService {
 
     const weeklySent =
       cadence === 'monthly'
-        ? await this.loadWeeklySentWithin30Days(
+        ? await this.loadRecentWeeklyWithin30Days(
             candidates.map((c) => c.id),
             now,
           )
@@ -293,11 +296,36 @@ export class RetentionDigestService {
 
     summary.eligible = eligible.length;
 
-    const capped =
-      config.maxRecipients > 0 ? eligible.slice(0, config.maxRecipients) : eligible;
-    if (capped.length < eligible.length) {
+    // Deterministic holdout: record the row for comparison but send nothing.
+    const treated: typeof eligible = [];
+    const holdout: typeof eligible = [];
+    for (const item of eligible) {
+      if (isHoldout(item.candidate.id, config.holdoutPct)) holdout.push(item);
+      else treated.push(item);
+    }
+
+    if (config.dryRun) {
+      summary.holdout = holdout.length;
+    } else {
+      for (const { candidate, stats, includeNudge } of holdout) {
+        const snapshot = this.buildSnapshot(cadence, period, stats, includeNudge);
+        await this.recordHoldout(candidate, cadence, period, snapshot, summary);
+      }
+    }
+
+    // Canary cap: take a deterministic hash sample of treated users, not the
+    // first N candidates (which are the oldest accounts and bias the KPI).
+    let capped = treated;
+    if (config.maxRecipients > 0 && treated.length > config.maxRecipients) {
+      capped = [...treated]
+        .sort(
+          (a, b) =>
+            digestCohortBucket(a.candidate.id) - digestCohortBucket(b.candidate.id) ||
+            a.candidate.id.localeCompare(b.candidate.id),
+        )
+        .slice(0, config.maxRecipients);
       summary.skipped['max-recipients'] =
-        (summary.skipped['max-recipients'] ?? 0) + (eligible.length - capped.length);
+        (summary.skipped['max-recipients'] ?? 0) + (treated.length - capped.length);
     }
 
     for (const { candidate, stats, includeNudge } of capped) {
@@ -312,6 +340,38 @@ export class RetentionDigestService {
     }
 
     return summary;
+  }
+
+  private async recordHoldout(
+    candidate: Candidate,
+    cadence: DigestCadence,
+    period: DigestPeriod,
+    snapshot: Omit<RetentionDigestData, 'firstName'>,
+    summary: DigestRunSummary,
+  ): Promise<void> {
+    try {
+      await this.prisma.digestSend.create({
+        data: {
+          userId: candidate.id,
+          digestType: cadence,
+          periodKey: period.periodKey,
+          status: 'holdout',
+          reason: 'holdout',
+          nudgeSent: false,
+          stats: snapshot as any,
+        },
+      });
+      summary.holdout += 1;
+    } catch (err) {
+      if ((err as { code?: string }).code === 'P2002') {
+        bump(summary.skipped, 'already-claimed');
+      } else {
+        bump(summary.skipped, 'holdout-claim-failed');
+        this.logger.error(
+          `Failed to record digest holdout for ${candidate.id}: ${(err as Error).message}`,
+        );
+      }
+    }
   }
 
   private async deliver(
@@ -334,11 +394,13 @@ export class RetentionDigestService {
     });
 
     if (existing) {
-      if (existing.status !== 'failed') {
+      // `failed` claims are retryable, and a `holdout` row may need to become a
+      // real send if the holdout percentage changed before a retry.
+      if (existing.status !== 'failed' && existing.status !== 'holdout') {
         bump(summary.skipped, 'already-claimed');
         return;
       }
-      // A failed claim is retryable; re-use it instead of creating a duplicate.
+      // Re-use the row instead of creating a duplicate.
       claim = await this.prisma.digestSend.update({
         where: { id: existing.id },
         data: {
@@ -498,7 +560,7 @@ export class RetentionDigestService {
     });
   }
 
-  private async loadWeeklySentWithin30Days(
+  private async loadRecentWeeklyWithin30Days(
     userIds: string[],
     now: Date,
   ): Promise<Set<string>> {
@@ -508,8 +570,13 @@ export class RetentionDigestService {
       where: {
         userId: { in: userIds },
         digestType: 'weekly',
-        status: 'sent',
-        sentAt: { gte: new Date(now.getTime() - 30 * DAY_MS) },
+        // Count holdout rows too: the monthly cadence exclusion must apply to
+        // the treated and holdout cohorts alike, or the KPI compares different
+        // populations (holdout users would keep receiving monthly rows).
+        OR: [
+          { status: 'sent', sentAt: { gte: new Date(now.getTime() - 30 * DAY_MS) } },
+          { status: 'holdout', createdAt: { gte: new Date(now.getTime() - 30 * DAY_MS) } },
+        ],
       },
       select: { userId: true },
     });

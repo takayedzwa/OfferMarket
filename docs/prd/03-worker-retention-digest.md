@@ -357,6 +357,30 @@ Public. Body: `{ "token": "…", "digestFrequency": "…", "nudgeConsent": true|
 
 Public, token in the query/body. Sets `digestFrequency = OFF`, deletes queued digest rows, returns 200 for valid tokens.
 
+### `POST /api/v1/admin/retention-digest/run`
+
+Auth: JWT + `ADMIN`. Body: `{ "digestType": "weekly|monthly", "dryRun": true|false }`. Runs the current period on demand. A dry run is allowed while the engine is disabled; a real run obeys `RETENTION_DIGEST_ENABLED` and the per-period run lock. Throttled to 5/min.
+
+### `GET /api/v1/admin/retention-digest/report?digestType=weekly&periodKey=2026-W52`
+
+Auth: JWT + `ADMIN`. Read-only KPI report for one period:
+
+```json
+{
+  "digestType": "weekly",
+  "periodKey": "2026-W52",
+  "sends": { "total": 120, "sent": 96, "holdout": 24, "failed": 0, "skipped": 0, "claimed": 0 },
+  "delivery": { "pending": 0, "sending": 0, "sent": 96, "failed": 0, "suppressed": 0 },
+  "completion": {
+    "treated": { "users": 96, "avgScoreAtSend": 61, "avgCurrentScore": 72, "completed": 31, "completionRate": 32.3 },
+    "holdout": { "users": 24, "avgScoreAtSend": 60, "avgCurrentScore": 64, "completed": 4, "completionRate": 16.7 },
+    "liftPct": 15.6
+  }
+}
+```
+
+`liftPct` is the difference in completion rate in **percentage points** (treated − holdout), not a relative lift. `periodKey` is `YYYY-Www` (ISO week) for weekly and `YYYY-MM` for monthly. At low volume, treat the result as directional.
+
 ---
 
 ## 10. Email template and copy
@@ -456,8 +480,10 @@ These are launch blockers, not follow-ups.
 
 ## 14. Rollout and feature flags
 
-- `RETENTION_DIGEST_ENABLED` (default false), `RETENTION_DIGEST_DRY_RUN` (default true), `RETENTION_DIGEST_MAX_RECIPIENTS` (0 = unlimited), `RETENTION_DIGEST_TIMEZONE` (Europe/Amsterdam), `PROFILE_VIEW_PEPPER`, `EMAIL_PREFERENCES_SECRET`, `FRONTEND_URL_EN`, `FRONTEND_URL_NL`.
-- AdminSettings key `retention_digest`: `{ enabled, dryRun, maxRecipients }` for a no-deploy kill switch.
+- `RETENTION_DIGEST_ENABLED` (default false), `RETENTION_DIGEST_DRY_RUN` (default true), `RETENTION_DIGEST_MAX_RECIPIENTS` (0 = unlimited, applies to treated users only), `RETENTION_DIGEST_HOLDOUT_PCT` (0–100, deterministic holdout), `RETENTION_DIGEST_TIMEZONE` (Europe/Amsterdam), `PROFILE_VIEW_PEPPER`, `EMAIL_PREFERENCES_SECRET`, `FRONTEND_URL_EN`, `FRONTEND_URL_NL`.
+- AdminSettings key `retention_digest`: `{ enabled, dryRun, maxRecipients, holdoutPct }` for a no-deploy kill switch and rollout change.
+- Holdout is a deterministic SHA-256 bucket of `userId` (`isHoldout`), so the same users stay in the holdout across periods. Holdout users get a `DigestSend` row with status `holdout` and no notification/outbox row, which keeps the KPI report's treated and holdout cohorts auditable.
+- Rollout: start at `maxRecipients` ≈ 10% of the eligible cohort with `holdoutPct = 10`; review `GET /admin/retention-digest/report`; raise to 50%, then 100%. The holdout percentage can stay flat while recipients grow.
 - Phase 1 ships with no email. Phase 2 is dark. Phase 3 canaries to internal opt-ins. Phase 4 expands to 10% → 50% → 100%.
 - Pause on any guardrail breach.
 
@@ -489,7 +515,7 @@ These are launch blockers, not follow-ups.
 - `apps/api/prisma/schema.prisma`, new migration `apps/api/prisma/migrations/20261228000000_add_retention_digest/`
 - `apps/api/src/modules/workers/{workers.service,workers.controller,workers.module}.ts`
 - New `apps/api/src/modules/workers/{profile-view.service,worker-stats.service,profile-completeness}.ts`
-- New `apps/api/src/modules/retention/*` (digest service, eligibility, period, config, tests)
+- New `apps/api/src/modules/retention/*` (digest service, eligibility, period, config, holdout cohort, KPI report service, admin controller, tests)
 - `apps/api/src/modules/notifications/{notifications.service,notification.types}.ts`
 - `apps/api/src/modules/mail/{email-message,email-renderer,mail.module}.ts`
 - New `apps/api/src/modules/mail/templates/retention-digest.ts`
@@ -514,6 +540,7 @@ These are launch blockers, not follow-ups.
 
 - `docs/legal/{retention-schedule,ropa,dpia,data-subject-rights,breach-procedure}.md`
 - `apps/web/src/app/[locale]/privacy/page.tsx` + EN/NL privacy messages
+- `DEPLOYMENT.md`, `fly.toml`, `docker-compose.prod.yml` (digest secrets/flags, holdout)
 
 ---
 

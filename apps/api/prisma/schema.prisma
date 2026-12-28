@@ -290,7 +290,7 @@ model DigestSend {
   userId         String
   digestType     String // 'weekly' | 'monthly'
   periodKey      String
-  status         String    @default("claimed") // claimed | sent | failed | skipped
+  status         String    @default("claimed") // claimed | sent | failed | skipped | holdout
   reason         String?
   nudgeSent      Boolean   @default(false)
   stats          Json?

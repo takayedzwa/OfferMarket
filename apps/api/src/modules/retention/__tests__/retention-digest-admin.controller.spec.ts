@@ -1,3 +1,4 @@
+import { BadRequestException } from '@nestjs/common';
 import { RetentionDigestAdminController } from '../retention-digest-admin.controller';
 
 describe('RetentionDigestAdminController', () => {
@@ -5,7 +6,10 @@ describe('RetentionDigestAdminController', () => {
     runWeekly: jest.fn().mockResolvedValue({ digestType: 'weekly' }),
     runMonthly: jest.fn().mockResolvedValue({ digestType: 'monthly' }),
   };
-  const controller = new RetentionDigestAdminController(digest as any);
+  const report = {
+    getReport: jest.fn().mockResolvedValue({ digestType: 'weekly', periodKey: '2026-W52' }),
+  };
+  const controller = new RetentionDigestAdminController(digest as any, report as any);
 
   beforeEach(() => jest.clearAllMocks());
 
@@ -21,5 +25,22 @@ describe('RetentionDigestAdminController', () => {
 
     expect(digest.runMonthly).toHaveBeenCalledWith(undefined, { dryRun: undefined });
     expect(digest.runWeekly).not.toHaveBeenCalled();
+  });
+
+  it('delegates a report for a valid period', async () => {
+    await controller.reportForPeriod('weekly', '2026-W52');
+
+    expect(report.getReport).toHaveBeenCalledWith('weekly', '2026-W52');
+  });
+
+  it('rejects an invalid digest type or missing period', () => {
+    expect(() => controller.reportForPeriod('daily', '2026-W52')).toThrow(BadRequestException);
+    expect(() => controller.reportForPeriod('weekly', undefined)).toThrow(BadRequestException);
+  });
+
+  it('rejects a period key that does not match the digest type', () => {
+    expect(() => controller.reportForPeriod('weekly', '2026-11')).toThrow(BadRequestException);
+    expect(() => controller.reportForPeriod('monthly', '2026-W52')).toThrow(BadRequestException);
+    expect(() => controller.reportForPeriod('weekly', 'not-a-period')).toThrow(BadRequestException);
   });
 });
