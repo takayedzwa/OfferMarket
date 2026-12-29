@@ -78,7 +78,7 @@ docker compose -f docker-compose.prod.yml up --build
   `prisma migrate deploy` (`RUN_MIGRATIONS=1`), then boots NestJS.
 
 ### 3. (Optional) Add the TLS reverse proxy
-Point `offermarket.nl` and `api.offermarket.nl` DNS at this host, edit `Caddyfile`, then:
+Point `offermarket.nl` and `api.offermarket.eu` DNS at this host, edit `Caddyfile`, then:
 ```bash
 docker compose -f docker-compose.prod.yml --profile proxy up -d
 ```
@@ -99,7 +99,7 @@ Caddy issues Let's Encrypt certs automatically. For purely local TLS testing, ke
 1. Import the repo in Vercel. Root directory: leave as repo root; Vercel detects the Next.js workspace.
 2. Set the project root to `apps/web` (or configure build to run `npm run build --workspace=apps/web`).
 3. Environment variables (production):
-   - `NEXT_PUBLIC_API_URL` = `https://api.offermarket.nl/api/v1`
+   - `NEXT_PUBLIC_API_URL` = `https://api.offermarket.eu/api/v1`
    - any `NEXT_PUBLIC_*` analytics keys.
 4. Domains → add `offermarket.nl` (Vercel manages TLS + DNS).
 5. Every push to `main` auto-deploys; PRs get preview URLs.
@@ -127,7 +127,7 @@ flyctl deploy --config fly.toml --remote-only
 - `fly.toml` `release_command` runs `prisma migrate deploy` before each deploy is promoted — the new code never serves against an old schema.
 - `internal_port = 3001` matches the NestJS `PORT`.
 - `auto_stop_machines = true` keeps testing cheap; for prod set `min_machines_running = 1` (or more) to avoid cold starts and support WebSockets.
-- Custom domain: `flyctl certs add api.offermarket.nl` → add the returned CNAME → Fly provisions TLS.
+- Custom domain: `flyctl certs add api.offermarket.eu` → add the returned CNAME → Fly provisions TLS.
 
 ### Step 4 — Configure the API's CORS
 The API allows origins from `FRONTEND_URL` (comma-separated). In prod:
@@ -137,7 +137,7 @@ flyctl secrets set FRONTEND_URL="https://offermarket.nl,https://www.offermarket.
 Add any Vercel preview domains you want to allow.
 
 ### Step 5 — Stripe webhook
-Point Stripe's webhook endpoint at `https://api.offermarket.nl/api/v1/payments/webhook` and set `STRIPE_WEBHOOK_SECRET` to the signing secret Stripe shows you.
+Point Stripe's webhook endpoint at `https://api.offermarket.eu/api/v1/payments/webhook` and set `STRIPE_WEBHOOK_SECRET` to the signing secret Stripe shows you.
 
 ### Step 6 — CI/CD (`.github/workflows/deploy.yml`)
 - On push to `main`: install → prisma generate → api tests → web tests → `flyctl deploy --remote-only`.
@@ -216,7 +216,7 @@ Point Stripe's webhook endpoint at `https://api.offermarket.nl/api/v1/payments/w
 - [ ] `EMAIL_PROVIDER` / `BREVO_API_KEY` / `BREVO_WEBHOOK_SECRET` set (empty webhook secret rejects all Brevo events)
 - [ ] `RETENTION_DIGEST_ENABLED=false` / `RETENTION_DIGEST_DRY_RUN=true` until legal sign-off
 - [ ] `prisma migrate deploy` runs in release step (Fly) / on boot (compose)
-- [ ] DNS + TLS: `offermarket.nl` (Vercel), `api.offermarket.nl` (Fly certs)
+- [ ] DNS + TLS: `offermarket.nl` (Vercel), `api.offermarket.eu` (Fly certs)
 - [ ] Sentry DSN + PostHog keys set for prod
 
 ## Optional improvements
