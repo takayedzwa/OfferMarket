@@ -10,9 +10,9 @@
 ## API Overview
 
 ```
-Base URL (Production): https://api.offermarket.nl/v1
-Base URL (Staging):    https://api-staging.offermarket.nl/v1
-Base URL (Local):      http://localhost:3001/v1
+Base URL (Production): https://api.offermarket.eu/api/v1
+Base URL (Staging):    https://api-staging.offermarket.eu/api/v1
+Base URL (Local):      http://localhost:3001/api/v1
 ```
 
 ### Authentication

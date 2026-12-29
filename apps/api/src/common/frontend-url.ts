@@ -29,7 +29,7 @@ export function frontendBaseUrlForLocale(locale?: string | null): string {
 export function apiPublicBaseUrl(): string {
   const fallback =
     process.env.NODE_ENV === 'production'
-      ? 'https://api.offermarket.nl/api/v1'
+      ? 'https://api.offermarket.eu/api/v1'
       : 'http://localhost:3001/api/v1';
   return (process.env.API_PUBLIC_URL?.trim() || fallback).replace(/\/+$/, '');
 }

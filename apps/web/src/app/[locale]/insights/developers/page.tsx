@@ -92,9 +92,7 @@ export default async function DevelopersPage({
   const { locale } = await params;
   const isNl = locale === "nl";
   const c = docsCopy(isNl);
-  const apiBase = isNl
-    ? "https://api.offermarket.nl/api/v1"
-    : "https://api.offermarket.eu/api/v1";
+  const apiBase = "https://api.offermarket.eu/api/v1";
 
   return (
     <div className="min-h-screen flex flex-col bg-white">

@@ -77,7 +77,7 @@ services:
       # Locale-aware public origins for digest links + one-click unsubscribe.
       FRONTEND_URL_EN: ${FRONTEND_URL_EN:-https://offermarket.eu}
       FRONTEND_URL_NL: ${FRONTEND_URL_NL:-https://offermarket.nl}
-      API_PUBLIC_URL: ${API_PUBLIC_URL:-https://api.offermarket.nl/api/v1}
+      API_PUBLIC_URL: ${API_PUBLIC_URL:-https://api.offermarket.eu/api/v1}
       # Run migrations on boot in this single-instance compose setup.
       RUN_MIGRATIONS: "1"
     depends_on:
