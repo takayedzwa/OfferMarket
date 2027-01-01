@@ -1,0 +1,77 @@
+{
+  "_comment": "Publish payloads for POST /admin/insights/articles. `contentFile` is the CMS-ready body (docs/growth/publish/content/); `sourceKeys` must stay in citation order — the API assigns the rendered [n] numbers by array position. `regionSlugHint` is informational only: Region has no slug column, so the regionId must be read from GET /regions.",
+  "articles": [
+    {
+      "slug": "arbeidsmarkt-elektriciens-rotterdam",
+      "title": "Elektriciens in Rotterdam: het tekort in 2026 en wat 2027 brengt",
+      "seoTitle": "Elektricien tekort Rotterdam: de markt in 2026 en 2027",
+      "metaDescription": "Wat veranderde er in 2026 op de elektricienmarkt in Rotterdam en Rijnmond? Cao, krapte, netcongestie en verduurzaming, met bron en datum per cijfer.",
+      "summary": "De elektricienmarkt in Rotterdam en Rijnmond bleef in 2026 krap, maar minder acuut dan een jaar eerder. Wat de cijfers over krapte, cao, saldering en netcongestie zeggen, met bron, periode en gebied bij elk cijfer. Peildatum 27 december 2026.",
+      "category": "DEMAND",
+      "dataClass": "EDITORIAL",
+      "profession": "electrician",
+      "regionSlugHint": "rotterdam",
+      "regionId": null,
+      "dataPeriodStart": "2024-01-01",
+      "dataPeriodEnd": "2026-12-27",
+      "authorName": "Offermarket Redactie",
+      "contentFile": "content/arbeidsmarkt-elektriciens-rotterdam.md",
+      "methodology": "Dit artikel is een redactionele analyse op basis van openbare bronnen; OfferMarket heeft geen eigen aanboddata voor Rotterdam gebruikt. Bronnen zijn beoordeeld volgens een vierdelige hiërarchie: A1 (wet, standaard, officiële regeling), A2 (officiële statistiek of registratie), B1 (sectorinstituut met gepubliceerde methode), B2 (regionaal publiek), C (vakpers), D (commercieel of zelfgerapporteerd). Alle gebruikte bronnen zijn op 27 december 2026 geopend; van elke bron zijn URL, publicatiedatum, gebruikte passage en cijfer vastgelegd. Cijfers zijn overgenomen zoals de bron ze publiceert; waar de bron een schatting of prognose geeft, is dat in de tekst gelabeld. Geografie en populatie staan bij elk cijfer: nationaal, provincie Zuid-Holland, regio Rijnmond of gemeente Rotterdam zijn niet uitwisselbaar. De cijferlijst is door twee personen nagekeken. Correcties en aanvullingen worden gepubliceerd in het correctielog. De redactie is onafhankelijk van de commerciële afdeling; werkgevers betalen niet voor vermelding in deze reeks.",
+      "keyStats": [
+        { "value": "91.800", "label": "elektriciens en elektronicamonteurs in Nederland (2023–2024)" },
+        { "value": "56 weken", "label": "werkvoorraad in Zuid-Holland, tegen 40 landelijk" },
+        { "value": "1 maart 2027", "label": "cao-verhoging van € 115 bruto per maand" }
+      ],
+      "sourceKeys": [
+        "uwv-krapte",
+        "wijtechniek-arbeidsmarktontwikkelingen",
+        "wijtechniek-regio-zuidwest",
+        "green-workforce",
+        "cao-tib",
+        "rijksoverheid-saldering",
+        "cbs-verduurzaamd",
+        "cbs-warmtepompen",
+        "stedin-congestie",
+        "gemeente-aardgasvrij",
+        "prestatieafspraken",
+        "havenbedrijf-walstroom",
+        "staatsblad-2025-348",
+        "uwv-regio-in-beeld-rijnmond",
+        "gemeente-netcongestie",
+        "rijksoverheid-rechtsvermoeden",
+        "rvo-isde-2027",
+        "installatienl-batterijopslag"
+      ]
+    },
+    {
+      "slug": "rechtsvermoeden-uurtarief-zzp-techniek",
+      "title": "Het rechtsvermoeden van € 39: wat verandert er voor zzp'ers in de techniek?",
+      "seoTitle": "Rechtsvermoeden € 39: wat verandert er voor zzp'ers?",
+      "metaDescription": "Vanaf 31 december 2026 geldt een rechtsvermoeden bij een laag uurtarief. Wat de wet wel en niet doet, met bron, datum en de precieze bedragen.",
+      "summary": "Vanaf 31 december 2026 geldt een rechtsvermoeden voor zzp'ers die weinig verdienen. Verdien je € 39 bruto per uur of minder, dan moet je opdrachtgever aantonen dat er geen arbeidsovereenkomst is. Wat de wet wel en niet regelt, met de precieze data en bedragen.",
+      "category": "CAREER",
+      "dataClass": "EDITORIAL",
+      "profession": "electrician",
+      "regionSlugHint": null,
+      "regionId": null,
+      "dataPeriodStart": "2026-06-18",
+      "dataPeriodEnd": "2026-12-27",
+      "authorName": "Offermarket Redactie",
+      "contentFile": "content/rechtsvermoeden-uurtarief-zzp-techniek.md",
+      "methodology": "Dit artikel is een redactionele uitleg op basis van openbare bronnen; OfferMarket heeft geen eigen data over de tarieven of contracten van zzp'ers gebruikt. Bronnen zijn beoordeeld volgens de standaardhiërarchie: A1 (wet, standaard, officiële regeling), A2 (officiële statistiek of registratie), B (sectorinstituut), C (vakpers), D (commercieel). De wettekst (Staatsblad 2026, 158) en het inwerkingtredingsbesluit (Staatsblad 2026, 207) zijn op 27 december 2026 geopend; de voorlichtingspagina en het nieuwsbericht van de Rijksoverheid en het Eerste Kamer-dossier zijn op dezelfde datum geopend. Bedragen en data zijn één-op-één tegen de bron gecontroleerd. Waar officiële bronnen verschillen (31 december versus 1 januari; \"ten hoogste\" versus \"minder dan\"), is dat in de tekst benoemd. Het artikel is nagekeken door een tweede lezer en is geen juridisch advies. Correcties worden gepubliceerd in het correctielog.",
+      "keyStats": [
+        { "value": "€ 39", "label": "bruto per uur: de norm vanaf 1 januari 2027" },
+        { "value": "31 december 2026", "label": "de wet treedt in werking" },
+        { "value": "7:610aa BW", "label": "het nieuwe artikel in het Burgerlijk Wetboek" }
+      ],
+      "sourceKeys": [
+        "staatsblad-2026-158",
+        "staatsblad-2026-207",
+        "rijksoverheid-rechtsvermoeden",
+        "rijksoverheid-nieuwsbericht-rechtsvermoeden",
+        "eerste-kamer-36783",
+        "green-workforce"
+      ]
+    }
+  ]
+}
